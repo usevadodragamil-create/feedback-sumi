@@ -1,0 +1,54 @@
+import fs from 'fs';
+import { initializeTestEnvironment, assertSucceeds as ok, assertFails as no } from '@firebase/rules-unit-testing';
+import { doc, collection, getDoc, getDocs, setDoc, writeBatch, increment, serverTimestamp, updateDoc, Timestamp } from 'firebase/firestore';
+import { istDay, searchKeys, DEFAULTS } from '../restaurant/public/common.js';
+const env = await initializeTestEnvironment({ projectId: 'demo-r', firestore: { rules: fs.readFileSync(new URL('../restaurant/firestore.rules', import.meta.url),'utf8'), host: '127.0.0.1', port: 8080 } });
+const seed = (lic={}) => env.withSecurityRulesDisabled(async c => { const db=c.firestore();
+  await setDoc(doc(db,'team/own'),{role:'owner'}); await setDoc(doc(db,'team/adm'),{role:'admin'});
+  await setDoc(doc(db,'license/status'),{active:true,qrOn:true,testMode:false,testEndDate:null,expiryDate:Timestamp.fromMillis(Date.now()+864e5*30),...lic});
+  await setDoc(doc(db,'settings/profile'),DEFAULTS); });
+const pub = () => env.unauthenticatedContext().firestore();
+const own = () => env.authenticatedContext('own').firestore();
+const adm = () => env.authenticatedContext('adm').firestore();
+let fails = 0;
+const t = async (name, p) => { try { await p; console.log('PASS', name); } catch (e) { fails++; console.log('FAIL', name, e.message.slice(0,300)); } };
+function submit(db, {rating=5, reasons=['Food','Service'], stats=true, extra={}, inc=1, id, skipLife=false, data={}}={}) {
+  id ||= doc(collection(db,'feedback')).id; const day=istDay(Date.now()), k='s'+rating;
+  const one=()=>({total:increment(inc),[k]:increment(inc)});
+  const st=()=>({...one(), last:id, ...(reasons.length&&{reasons:Object.fromEntries(reasons.map(r=>[r,{[rating>=4?'pos':'neg']:increment(1)}]))}), ...extra});
+  const b=writeBatch(db);
+  b.set(doc(db,'feedback',id),{customer_name:'Ravi Shah',mobile:'9876543210',rating,reasons,message:'good',dob:'',anniversary:'',staff_name:'',source:'',feedback_date:serverTimestamp(),day,status:'New',search:searchKeys('Ravi Shah','9876543210'),...data});
+  if(stats){ if(!skipLife) b.set(doc(db,'stats','lifetime'),st(),{merge:true}); b.set(doc(db,'stats',day.slice(0,7)),{...st(),days:{[day.slice(8)]:one()}},{merge:true}); }
+  return b.commit();
+}
+await seed();
+await t('first feedback', ok(submit(pub(),{id:'a'})));
+await t('second, same reasons', ok(submit(pub())));
+await t('negative', ok(submit(pub(),{rating:2,reasons:['Price']})));
+await t('8 reasons incl new keys', (async()=>{ await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'settings/profile'),{reasons:['Food','Service','Ambience','Staff','Price','Other','A & B','C']},{merge:true})); await ok(submit(pub(),{rating:1,reasons:['Food','Service','Ambience','Staff','Price','Other','A & B','C']})); })());
+await t('no reasons', ok(submit(pub(),{reasons:[]})));
+await t('+2 rejected', no(submit(pub(),{inc:2})));
+await t('no stats rejected', no(submit(pub(),{stats:false})));
+await t('only month rejected', no(submit(pub(),{skipLife:true})));
+await t('unknown reason rejected', no(submit(pub(),{reasons:['Hack']})));
+await t('extra stat field rejected', no(submit(pub(),{extra:{s1:increment(5)}})));
+await t('overwrite rejected', no(submit(pub(),{id:'a'})));
+await t('negative without name rejected', no(submit(pub(),{rating:1,data:{customer_name:''}})));
+await t('preset status rejected', no(submit(pub(),{data:{status:'Resolved'}})));
+await t('stats alone rejected', no(setDoc(doc(pub(),'stats/lifetime'),{total:increment(1),s5:increment(1),last:'a'},{merge:true})));
+await t('public cannot read feedback', no(getDocs(collection(pub(),'feedback'))));
+await t('public cannot read stats', no(getDoc(doc(pub(),'stats/lifetime'))));
+await t('public cannot read team', no(getDoc(doc(pub(),'team/own'))));
+await t('public reads license', ok(getDoc(doc(pub(),'license/status'))));
+await t('owner reads feedback', ok(getDocs(collection(own(),'feedback'))));
+await t('owner updates status', ok(updateDoc(doc(own(),'feedback/a'),{status:'Resolved',notes:'x',assignee:'y'})));
+await t('owner cannot change rating', no(updateDoc(doc(own(),'feedback/a'),{rating:1})));
+await t('owner cannot change license', no(setDoc(doc(own(),'license/status'),{active:true})));
+await t('admin cannot read feedback', no(getDocs(collection(adm(),'feedback'))));
+await t('admin cannot read stats', no(getDoc(doc(adm(),'stats/lifetime'))));
+await t('admin writes license', ok(setDoc(doc(adm(),'license/status'),{qrOn:true},{merge:true})));
+await t('admin adds owner', ok(setDoc(doc(adm(),'team/new'),{role:'owner'})));
+await t('owner delete + decrement', ok((()=>{const db=own(),b=writeBatch(db); b.delete(doc(db,'feedback/a')); b.set(doc(db,'stats/lifetime'),{total:increment(-1),s5:increment(-1)},{merge:true}); return b.commit();})()));
+for (const [n,l] of [['qr off',{qrOn:false}],['inactive',{active:false}],['expired',{expiryDate:Timestamp.fromMillis(Date.now()-1000)}],['trial ended',{testMode:true,testEndDate:Timestamp.fromMillis(Date.now()-1000)}]]) { await seed(l); await t(n+' rejected', no(submit(pub()))); }
+await seed({testMode:true,testEndDate:Timestamp.fromMillis(Date.now()+864e5)}); await t('trial running accepted', ok(submit(pub())));
+console.log('failures', fails); await env.cleanup(); process.exit(0);

@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function role() {
+      return request.auth != null && exists(/databases/$(database)/documents/team/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/team/$(request.auth.uid)).data.role : '';
+    }
+    function isOwner() { return role() == 'owner'; }
+    function isAdmin() { return role() == 'admin'; }
+
+    // admin ka team document console se banta hai; admin sirf owner jod sakta hai
+    match /team/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if isAdmin() && request.resource.data.role == 'owner'
+        && (resource == null || resource.data.role == 'owner');
+    }
+    match /license/status {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+    match /settings/profile {
+      allow get: if true;
+      allow write: if isOwner() || isAdmin();
+    }
+
+    // ---------- feedback ----------
+    function two(n) { return (n < 10 ? '0' : '') + string(n); }
+    // India time ki tareekh
+    function ymd(t) {
+      let s = t + duration.value(330, 'm');
+      return string(s.year()) + '-' + two(s.month()) + '-' + two(s.day());
+    }
+    // customer ke phone ki ghadi thodi aage-peeche ho sakti hai
+    function dayOk(d) {
+      return d == ymd(request.time) || d == ymd(request.time - duration.value(1, 'd')) || d == ymd(request.time + duration.value(1, 'd'));
+    }
+    function open() {
+      let l = get(/databases/$(database)/documents/license/status).data;
+      return l.active == true && l.qrOn == true && request.time < (l.testMode ? l.testEndDate : l.expiryDate);
+    }
+    function text(v, max) { return v is string && v.size() <= max; }
+    function dateText(v) { return v is string && (v == '' || v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')); }
+    function reasonsAllowed(list) {
+      return list is list && list.size() <= 8 && list.toSet().size() == list.size()
+        && get(/databases/$(database)/documents/settings/profile).data.reasons.hasAll(list);
+    }
+    function validFeedback(d) {
+      return d.keys().hasOnly(['customer_name','mobile','dob','anniversary','rating','reasons','message','staff_name','source','feedback_date','day','status','search'])
+        && d.keys().hasAll(['customer_name','mobile','dob','anniversary','rating','reasons','message','staff_name','source','feedback_date','day','status','search'])
+        && d.rating is int && d.rating >= 1 && d.rating <= 5
+        && text(d.message, 2000) && d.message.size() > 0
+        && text(d.customer_name, 80) && text(d.mobile, 20)
+        && (d.rating >= 4 || (d.customer_name.size() > 0 && d.mobile.size() >= 7))
+        && text(d.staff_name, 80) && text(d.source, 30)
+        && dateText(d.dob) && dateText(d.anniversary)
+        && d.status == 'New' && d.feedback_date == request.time && dayOk(d.day)
+        && d.search is list && d.search.size() <= 60
+        && reasonsAllowed(d.reasons) && open();
+    }
+    // feedback tabhi banega jab usi batch mein dono stats bhi badlein
+    function countedIn(statsId, id) {
+      return getAfter(/databases/$(database)/documents/stats/$(statsId)).data.last == id;
+    }
+
+    match /feedback/{id} {
+      allow read: if isOwner();
+      allow create: if validFeedback(request.resource.data)
+        && countedIn('lifetime', id) && countedIn(request.resource.data.day[0:7], id);
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','assignee','notes'])
+        && request.resource.data.status in ['New','In progress','Resolved'];
+      allow delete: if isOwner();
+    }
+
+    // ---------- stats: public sirf ek naye feedback ke liye theek +1 kar sakta hai ----------
+    function plus1(n, o, k) { return n[k] == o.get(k, 0) + 1; }
+    function bump(n, o, k) { return n.diff(o).affectedKeys().hasOnly([k]) && plus1(n, o, k); }
+    function reason(n, o, f, i) {
+      return f.reasons.size() <= i || bump(n[f.reasons[i]], o.get(f.reasons[i], {}), f.rating >= 4 ? 'pos' : 'neg');
+    }
+    function reasonsOk(n, o, f) {
+      return n.diff(o).affectedKeys().hasOnly(f.reasons)
+        && reason(n, o, f, 0) && reason(n, o, f, 1) && reason(n, o, f, 2) && reason(n, o, f, 3)
+        && reason(n, o, f, 4) && reason(n, o, f, 5) && reason(n, o, f, 6) && reason(n, o, f, 7);
+    }
+    function dayCounted(n, o, dd, k) {
+      return n.diff(o).affectedKeys().hasOnly([dd])
+        && n[dd].diff(o.get(dd, {})).affectedKeys().hasOnly(['total', k])
+        && plus1(n[dd], o.get(dd, {}), 'total') && plus1(n[dd], o.get(dd, {}), k);
+    }
+    function statsOk(statsId, n, o, f) {
+      let k = 's' + string(f.rating);
+      return n.diff(o).affectedKeys().hasOnly(['total', k, 'last', 'reasons', 'days'])
+        && plus1(n, o, 'total') && plus1(n, o, k)
+        && reasonsOk(n.get('reasons', {}), o.get('reasons', {}), f)
+        && (statsId == 'lifetime'
+          ? !('days' in n)
+          : statsId == f.day[0:7] && dayCounted(n.days, o.get('days', {}), f.day[8:10], k));
+    }
+    function countsNewFeedback(statsId) {
+      let id = request.resource.data.last;
+      return !exists(/databases/$(database)/documents/feedback/$(id))
+        && existsAfter(/databases/$(database)/documents/feedback/$(id))
+        && statsOk(statsId, request.resource.data, resource == null ? {} : resource.data,
+                   getAfter(/databases/$(database)/documents/feedback/$(id)).data);
+    }
+
+    match /stats/{statsId} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() || countsNewFeedback(statsId);
+    }
+  }
+}

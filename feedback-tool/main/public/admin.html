@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feedback management</title><link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body>
+<form id="login" class="card login hide"><h1>Welcome back</h1><p class="muted">Team login</p>
+  <label for="email">Email</label><input id="email" type="email" required autocomplete="username">
+  <label for="pass">Password</label><input id="pass" type="password" required autocomplete="current-password">
+  <p class="err" id="loginErr" role="alert"></p><button class="full" id="loginBtn">Log in</button></form>
+<div id="app" class="shell hide">
+  <nav><img id="navLogo" class="logo hide" alt=""><b id="brandName">Feedback</b><button data-t="dash" class="on">Dashboard</button><button data-t="list">Feedback</button><button data-t="qrTab">QR code</button><button data-t="settings">Settings</button><button id="out">Log out</button></nav>
+  <main class="main">
+  <p class="muted" id="plan"></p>
+  <section id="dash">
+    <h1>Dashboard</h1>
+    <div class="chips" id="period"><button class="on" data-p="week">Weekly</button><button data-p="month">Monthly</button><button data-p="life">Lifetime</button></div>
+    <input type="month" id="month" class="hide" aria-label="Month" style="max-width:220px;margin-bottom:14px">
+    <div id="dashBody"></div>
+  </section>
+  <section id="list" class="hide"><h1>Feedback</h1>
+    <div class="chips" id="chips"><button class="on" data-c="">All</button><button data-c="negative">Negative</button><button data-c="action">Needs action</button><button data-c="New">New</button><button data-c="In progress">In progress</button><button data-c="Resolved">Resolved</button></div>
+    <div class="card row"><input id="q" placeholder="Search name or mobile">
+      <select id="fr"><option value="">All ratings</option><option value="low">1–3 stars</option><option value="high">4–5 stars</option></select>
+      <label class="muted">From<input id="from" type="date"></label><label class="muted">To<input id="to" type="date"></label>
+      <button class="alt" id="csv">Export CSV</button></div>
+    <div id="items"></div>
+    <div class="pager"><button class="alt" id="prev">Previous</button><span id="pageNo"></span><button class="alt" id="next">Next</button></div>
+  </section>
+  <section id="qrTab" class="hide"><h1>QR code</h1><p class="muted" id="qrNote"></p><div class="two" id="qrList"></div></section>
+  <div id="settingsWrap" class="hide"><h1>Settings</h1>
+  <form id="settings"><div class="card" style="max-width:560px">
+    <label for="sName">Business name</label><input id="sName" required maxlength="80">
+    <label for="sLogo">Logo</label><input id="sLogo" type="file" accept="image/*">
+    <label class="check"><input id="sNoLogo" type="checkbox">Remove logo</label>
+    <label for="sColor">Brand colour</label><input id="sColor" type="color" style="height:46px">
+    <label for="sPlace">Google Place ID</label><input id="sPlace" maxlength="300">
+    <label for="sAsp">Reason buttons (one per line, up to 8)</label><textarea id="sAsp" rows="6"></textarea>
+    <label class="check"><input id="sStaff" type="checkbox">Ask which staff member served</label>
+    <label class="check"><input id="sAskSource" type="checkbox">Ask "How did you hear about us?"</label>
+    <label for="sSources">Options for that question (one per line)</label><textarea id="sSources" rows="5"></textarea>
+    <label for="sQrUrl">QR page link (leave blank for the default)</label><input id="sQrUrl" type="url" maxlength="300">
+    <label class="check"><input id="sStorage" type="checkbox">Use Firebase Storage for the logo (needs the Blaze plan)</label>
+    <p class="muted" id="saveMsg"></p><button>Save settings</button></div></form></div>
+  </main>
+</div>
+<div id="alert" class="card low hide" role="alert" style="position:fixed;right:16px;bottom:16px;z-index:10;max-width:320px;box-shadow:0 12px 40px rgba(0,0,0,.2)">
+  <h2>New complaint</h2><p id="alertText"></p><div class="acts"><button id="alertView">View</button><button class="alt" id="alertClose">Close</button></div></div>
+<script type="module" src="dashboard.js"></script></body></html>

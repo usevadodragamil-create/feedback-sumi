@@ -1,0 +1,21 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isOwner() {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/team/$(request.auth.uid)).data.role == 'owner';
+    }
+    function smallImage() {
+      return request.resource == null
+        || (request.resource.size < 2 * 1024 * 1024 && request.resource.contentType.matches('image/(png|jpeg|webp)'));
+    }
+    match /{folder}/{file=**} {
+      // logo, banner, gallery customer ko dikh sakte hain
+      allow get: if folder in ['restaurant-logos', 'banners', 'gallery'];
+      allow read: if isOwner();
+      allow write: if isOwner() && (
+        (folder in ['restaurant-logos', 'banners', 'gallery', 'feedback-images'] && smallImage())
+        || (folder == 'documents' && (request.resource == null || request.resource.size < 5 * 1024 * 1024)));
+    }
+  }
+}

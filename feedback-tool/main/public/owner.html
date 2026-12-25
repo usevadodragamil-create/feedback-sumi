@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin panel</title><link rel="stylesheet" href="style.css"></head><body>
+<form id="login" class="card login"><h1>Admin panel</h1><p class="muted">Admin login</p>
+  <label for="email">Email</label><input id="email" type="email" required autocomplete="username">
+  <label for="pass">Password</label><input id="pass" type="password" required autocomplete="current-password">
+  <p class="err" id="loginErr" role="alert"></p><button class="full">Log in</button></form>
+<div id="app" class="shell hide">
+  <nav><b>Admin</b><button class="on" id="navList">Restaurants</button><button id="add">Add restaurant</button><button id="out">Log out</button></nav>
+  <main class="main">
+    <section id="listView"><h1>Restaurants</h1><div class="card scroll"><table><thead><tr><th>Restaurant</th><th>Owner</th><th>Phone</th><th>Plan</th><th>Ends</th><th>QR</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+    <form id="edit" class="card hide" style="max-width:600px">
+      <h2 id="formTitle"></h2>
+      <label for="name">Restaurant name</label><input id="name" required maxlength="80">
+      <label for="owner">Owner</label><input id="owner" required maxlength="80">
+      <label for="phone">Phone</label><input id="phone" type="tel" required maxlength="20">
+      <label for="rEmail">Login email</label><input id="rEmail" type="email" required autocomplete="off">
+      <div id="passBox"><label for="rPass">Login password (at least 6 characters)</label><input id="rPass" type="text" minlength="6" autocomplete="off"></div>
+      <label for="webConfig">Restaurant Firebase web config (paste from Firebase console)</label><textarea id="webConfig" rows="7" required></textarea>
+      <label for="sheetId">Google Sheet ID</label><input id="sheetId" maxlength="200">
+      <label for="placeId">Google Place ID or review link</label><input id="placeId" maxlength="300">
+      <label for="startDate">Start date</label><input id="startDate" type="date" required>
+      <label for="expiryDate">Expiry date</label><input id="expiryDate" type="date" required>
+      <label class="check"><input id="active" type="checkbox">Plan active</label>
+      <label class="check"><input id="testMode" type="checkbox">Test period (free trial)</label>
+      <label for="testEndDate">Test period ends</label><input id="testEndDate" type="date">
+      <label class="check"><input id="qrOn" type="checkbox">QR on</label>
+      <p class="err" id="msg" role="alert"></p>
+      <div class="acts"><button id="save">Save</button><button type="button" class="alt" id="renew1">Renew 1 month</button><button type="button" class="alt" id="renew12">Renew 1 year</button></div>
+    </form>
+  </main>
+</div>
+<script type="module" src="owner.js"></script></body></html>

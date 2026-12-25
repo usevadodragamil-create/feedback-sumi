@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Share your feedback</title><link rel="stylesheet" href="style.css"></head><body class="customer">
+<main class="wrap">
+<section id="closed" class="card hide" style="text-align:center"><h1>Feedback is closed</h1><p class="muted" id="closedText">We are not taking feedback here right now.</p></section>
+<form id="form" class="card hide" novalidate>
+  <div id="step1" class="hero"><img id="logo" class="logo hide" alt=""><h1 id="biz">Share your feedback</h1><p class="muted">How was your experience today? It takes under a minute.</p><div class="stars" id="overall"></div><p id="mood">Tap a star</p></div>
+  <div id="step2" class="hide">
+    <button type="button" class="back" data-go="1">Back</button>
+    <label id="reasonL"></label><div class="pick" id="reasons"></div>
+    <label for="comment">Your feedback *</label><textarea id="comment" rows="4" maxlength="2000"></textarea>
+    <div id="staffBox" class="hide"><label for="staff">Which staff member served you?</label><input id="staff" maxlength="80"></div>
+    <p class="err" role="alert"></p>
+    <button type="button" class="full" id="next">Next</button>
+  </div>
+  <div id="step3" class="hide">
+    <button type="button" class="back" data-go="2">Back</button>
+    <label for="name" id="nameL"></label><input id="name" maxlength="80" autocomplete="name">
+    <label for="phone" id="phoneL"></label><input id="phone" type="tel" maxlength="20" autocomplete="tel">
+    <div id="dates" class="hide">
+      <label for="dob">Date of birth (optional)</label><input id="dob" type="date">
+      <label for="anniv">Anniversary (optional)</label><input id="anniv" type="date">
+    </div>
+    <div id="sourceBox" class="hide"><label for="source">How did you hear about us? (optional)</label><select id="source"></select></div>
+    <p class="muted hide" id="callNote">Our team may call you to put things right.</p>
+    <p class="err" role="alert"></p>
+    <button class="full" id="send"></button>
+  </div>
+</form>
+<section id="good" class="done hide" aria-live="polite">
+  <div class="check-wrap" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.4 4.2L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <p class="eyebrow">Thank you for sharing</p>
+  <h1>Paste it in <span class="highlight">Google Review</span></h1>
+  <p class="instruction">Please <strong>paste it</strong> into your <strong>Google Review</strong>.</p>
+  <div class="google-label"><span class="google-mark" aria-hidden="true"></span>Google Review</div>
+  <div id="manual" class="hide"><p class="muted">Copy your feedback, then continue.</p><pre id="copyText"></pre><button class="full" id="retry">Copy and continue</button></div>
+  <div class="redirect" id="redirect"><span class="count" id="countdown">3</span><span>Redirecting to Google in <strong id="seconds">3 seconds</strong>...</span></div>
+  <p class="footer">Your feedback means a lot to us.</p>
+</section>
+<section id="bad" class="card hide" style="text-align:center">
+  <h1>We're sorry</h1><p>Thank you for sharing your experience. Our team will reach you soon.</p>
+  <p><a class="quiet hide" id="quiet">Post a Google review</a></p>
+</section>
+</main>
+<script type="module">
+// ===== IS RESTAURANT KA FIREBASE WEB CONFIG (sirf yahi badalna hai) =====
+const CONFIG = {
+  apiKey: "PASTE_HERE",
+  authDomain: "PASTE_HERE.firebaseapp.com",
+  projectId: "PASTE_HERE",
+  appId: "PASTE_HERE"
+};
+// ========================================================================
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, collection, getDoc, writeBatch, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { DEFAULTS, esc, istDay, isOpen, searchKeys } from "./common.js";
+const db = getFirestore(initializeApp(CONFIG)), $ = id => document.getElementById(id);
+let cfg = DEFAULTS, rating = 0, saved = "";
+const picked = new Set();
+
+function show(n) {
+  [1, 2, 3].forEach(i => $("step" + i).classList.toggle("hide", i !== n));
+  document.querySelectorAll(".err").forEach(e => e.textContent = "");
+  scrollTo(0, 0);
+}
+const fail = m => document.querySelectorAll(".err").forEach(e => e.textContent = m);
+function closed(text) { $("form").classList.add("hide"); $("closed").classList.remove("hide"); if (text) $("closedText").textContent = text; }
+
+function stars(box, onPick) {
+  box.innerHTML = [1,2,3,4,5].map(n => `<button type="button" aria-label="${n} stars" data-n="${n}">★</button>`).join("");
+  box.onclick = e => { const n = +e.target.dataset.n; if (!n) return;
+    [...box.children].forEach(b => b.classList.toggle("on", +b.dataset.n <= n)); onPick(n); };
+}
+stars($("overall"), n => {
+  rating = n; const low = n < 4;
+  $("mood").textContent = ["","Very poor","Poor","Okay","Good","Excellent"][n];
+  $("reasonL").textContent = low ? "What went wrong? *" : "What did you like? *";
+  $("nameL").textContent = low ? "Your name *" : "Your name (optional)";
+  $("phoneL").textContent = low ? "Phone number *" : "Phone number (optional)";
+  $("callNote").classList.toggle("hide", !low);
+  $("send").textContent = low ? "Submit Feedback" : "Submit & Next";
+  setTimeout(() => show(2), 250);
+});
+
+function render() {
+  $("biz").textContent = cfg.businessName;
+  document.documentElement.style.setProperty("--brand", cfg.color);
+  if (cfg.logo) { $("logo").src = cfg.logo; $("logo").classList.remove("hide"); }
+  $("reasons").innerHTML = cfg.reasons.map(r => `<button type="button" aria-pressed="false" data-r="${esc(r)}">${esc(r)}</button>`).join("");
+  $("reasonL").classList.toggle("hide", !cfg.reasons.length);
+  $("staffBox").classList.toggle("hide", !cfg.askStaff);
+  $("sourceBox").classList.toggle("hide", !cfg.askSource || !cfg.sources.length);
+  $("source").innerHTML = `<option value="">Select</option>` + cfg.sources.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+}
+$("reasons").onclick = e => { const r = e.target.dataset.r; if (r === undefined) return;
+  picked.has(r) ? picked.delete(r) : picked.add(r);
+  e.target.setAttribute("aria-pressed", picked.has(r)); };
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => show(+b.dataset.go));
+function next() {
+  if (cfg.reasons.length && !picked.size) return fail("Please choose at least one reason.");
+  if (!$("comment").value.trim()) return fail("Please write your feedback.");
+  show(3);
+}
+$("next").onclick = next;
+const digitsOk = p => { const n = p.replace(/\D/g, "").length; return n >= 7 && n <= 15; };
+// naam aur mobile dono bharne ke baad hi DOB / anniversary dikhte hain
+const toggleDates = () => $("dates").classList.toggle("hide", !($("name").value.trim() && $("phone").value.replace(/\D/g, "").length >= 10));
+$("name").oninput = $("phone").oninput = toggleDates;
+
+// sirf 2 reads: license aur settings
+try {
+  const [lic, set] = await Promise.all([getDoc(doc(db, "license", "status")), getDoc(doc(db, "settings", "profile"))]);
+  if (set.exists()) cfg = { ...DEFAULTS, ...set.data() };
+  render();
+  if (isOpen(lic.data())) $("form").classList.remove("hide"); else closed();
+} catch (e) { console.warn(e); closed("Could not load. Check your internet and reload the page."); }
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (!$("step2").classList.contains("hide")) return next();
+  const message = $("comment").value.trim(), name = $("name").value.trim(), mobile = $("phone").value.trim();
+  if (rating < 4 && !name) return fail("Please enter your name.");
+  if ((rating < 4 || mobile) && !digitsOk(mobile)) return fail("Please enter a valid phone number.");
+  if (!navigator.onLine) return fail("Could not send. Check your internet and try again.");
+  fail(""); $("send").disabled = true; saved = message;
+  // copy right away: browsers only allow it directly after the tap
+  const copied = rating >= 4 ? copy(message) : Promise.resolve(false);
+  try { await save(message, name, mobile); }
+  catch (x) { console.error(x); $("send").disabled = false; return fail("Could not send. Check your internet and try again."); }
+  $("form").classList.add("hide"); scrollTo(0, 0);
+  if (rating < 4) {
+    if (cfg.placeId) { $("quiet").href = reviewUrl(); $("quiet").classList.remove("hide"); }
+    return $("bad").classList.remove("hide");
+  }
+  document.body.classList.add("plain"); $("good").classList.remove("hide");
+  if (!cfg.placeId) return document.querySelectorAll("#redirect,#good h1,.instruction,.google-label").forEach(el => el.classList.add("hide"));
+  if (await copied) countdown();
+  else { $("redirect").classList.add("hide"); $("copyText").textContent = saved; $("manual").classList.remove("hide"); }
+};
+
+// feedback + month stats + lifetime stats: ek hi batch
+function save(message, name, mobile) {
+  const id = doc(collection(db, "feedback")).id, day = istDay(Date.now());
+  const reasons = cfg.reasons.filter(r => picked.has(r)), datesShown = !$("dates").classList.contains("hide");
+  const star = "s" + rating, one = () => ({ total: increment(1), [star]: increment(1) });
+  const stats = () => ({ ...one(), last: id,
+    ...(reasons.length && { reasons: Object.fromEntries(reasons.map(r => [r, { [rating >= 4 ? "pos" : "neg"]: increment(1) }])) }) });
+  const batch = writeBatch(db);
+  batch.set(doc(db, "feedback", id), {
+    customer_name: name, mobile, rating, reasons, message,
+    dob: datesShown ? $("dob").value : "", anniversary: datesShown ? $("anniv").value : "",
+    staff_name: cfg.askStaff ? $("staff").value.trim() : "", source: cfg.askSource ? $("source").value : "",
+    feedback_date: serverTimestamp(), day, status: "New", search: searchKeys(name, mobile)
+  });
+  batch.set(doc(db, "stats", "lifetime"), stats(), { merge: true });
+  batch.set(doc(db, "stats", day.slice(0, 7)), { ...stats(), days: { [day.slice(8)]: one() } }, { merge: true });
+  return batch.commit();
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const t = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+  document.body.append(t); t.select(); const ok = document.execCommand("copy"); t.remove(); return ok;
+}
+const reviewUrl = () => "https://search.google.com/local/writereview?placeid=" + encodeURIComponent(cfg.placeId);
+function countdown() {
+  let left = 3;
+  const timer = setInterval(() => {
+    if (--left > 0) { $("countdown").textContent = left; $("seconds").textContent = `${left} second${left === 1 ? "" : "s"}`; }
+    else { clearInterval(timer); $("countdown").textContent = "✓"; $("seconds").textContent = "Opening Google"; location.href = reviewUrl(); }
+  }, 1000);
+}
+$("retry").onclick = async () => { await copy(saved); location.href = reviewUrl(); };
+</script></body></html>

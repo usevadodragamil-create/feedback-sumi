@@ -65,6 +65,12 @@ Nayi Sheet mein badalne ke baad ka hi feedback jata hai. Badalne se pehle dashbo
 
 **Folder wala QR link:** restaurant form mein "Folder name" bharkar Save karein. Jo text dikhe use GitHub par `folder-name/index.html` (repo ke sabse upar) mein paste karein. Ye link GitHub Pages ke liye hai. Dashboard > Settings mein "QR page link" khali rakhein, warna wahi purana link dikhega.
 
+## C3. QR stand designs (10x15 cm)
+- Admin Panel mein restaurant add ya edit karte waqt "QR stand designs" mein jo design dene hain un par tick lagaiye, phir Save (purane restaurant ke edit mein uske project ka admin password maangega).
+- Restaurant dashboard > QR code tab mein sirf tick wale design dikhte hain, har ek par Download (PNG, 1181x1772) aur Print.
+- Kuch tick nahi kiya to pehle jaisa sirf simple QR dikhega.
+- Koi naya rules publish nahi karna.
+
 ## D. Firebase Storage (optional)
 OFF rahe to kuch nahi karna; chhota logo Firestore mein save hota hai. ON karna ho to:
 1. Project ko Blaze plan par le jayein aur Storage → Get started.

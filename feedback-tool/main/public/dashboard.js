@@ -2,6 +2,7 @@ import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, inMemoryPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, orderBy, limit, startAfter, getCountFromServer, writeBatch, increment, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MAIN_CONFIG } from "./main-config.js";
+import { STANDS, thumb, png } from "./stands.js";
 import { DEFAULTS, esc, istDay, istStart, istEnd, licenseEnd, isOpen, cleanPlace, cleanList, searchTerm } from "./common.js";
 
 const $ = id => document.getElementById(id);
@@ -479,7 +480,43 @@ function drawQr() {
   $("qrList").innerHTML = `<div class="card" style="text-align:center"><h2>${esc(cfg.businessName)}</h2><div class="qr"></div><p class="muted" style="word-break:break-all">${esc(qrUrl())}</p>
     <div class="row"><button data-a="dl">Download</button><button class="alt" data-a="print">Print</button></div></div>`;
   new QRCode($("qrList").querySelector(".qr"), { text: qrUrl(), width: 240, height: 240 });
+  drawStands();
 }
+/* ---------- QR stands: sirf wahi design jo admin ne is restaurant ko diye ---------- */
+// print ke liye bada QR, safed border ke saath
+function bigQr() {
+  const box = document.createElement("div");
+  new QRCode(box, { text: qrUrl(), width: 960, height: 960 });
+  const c = document.createElement("canvas"); c.width = c.height = 1040;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1040, 1040); x.drawImage(box.querySelector("canvas"), 40, 40, 960, 960);
+  return c.toDataURL();
+}
+function drawStands() {
+  const mine = STANDS.filter(s => sheet?.stands?.includes(s.id));
+  $("standList").replaceChildren();
+  if (!mine.length) return;
+  const info = { name: cfg.businessName, logo: cfg.logo, qr: bigQr() };
+  for (const s of mine) {
+    const card = document.createElement("div");
+    card.className = "card"; card.style.textAlign = "center"; card.dataset.stand = s.id;
+    card.innerHTML = `<h2>${esc(s.name)}</h2><div class="row" style="justify-content:center;margin-top:10px"><button data-s="dl">Download</button><button class="alt" data-s="print">Print</button></div>`;
+    card.querySelector("h2").after(thumb(s.id, 220, info));
+    $("standList").append(card);
+  }
+}
+$("standList").onclick = async e => {
+  const action = e.target.dataset.s; if (!action) return;
+  const id = e.target.closest("[data-stand]").dataset.stand;
+  const w = action === "print" ? window.open("") : null; // click ke turant baad hi khul sakta hai
+  if (action === "print" && !w) return alert("Allow pop-ups to print.");
+  e.target.disabled = true;
+  try {
+    const img = await png(id, { name: cfg.businessName, logo: cfg.logo, qr: bigQr() });
+    if (action === "dl") Object.assign(document.createElement("a"), { href: img, download: `qr-stand-${id}-10x15cm.png` }).click();
+    else { w.document.write(`<style>@page{size:100mm 150mm;margin:0}body{margin:0}img{width:100mm;height:150mm;display:block}</style><img src="${img}" onload="print()">`); w.document.close(); }
+  } catch (x) { w?.close(); alert("Could not make the design: " + (x.message || "please try again.")); }
+  e.target.disabled = false;
+};
 $("qrList").onclick = e => { const a = e.target.dataset.a; if (!a) return;
   const c = document.createElement("canvas"); c.width = c.height = 280;
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 280, 280); x.drawImage($("qrList").querySelector("canvas"), 20, 20, 240, 240);

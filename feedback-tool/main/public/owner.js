@@ -2,6 +2,7 @@ import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, inMemoryPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MAIN_CONFIG } from "./main-config.js";
+import { STANDS, thumb } from "./stands.js";
 import { DEFAULTS, esc, istDay, istStart, istEnd, licenseEnd, cleanPlace } from "./common.js";
 
 const $ = id => document.getElementById(id);
@@ -73,7 +74,7 @@ function open(id) {
   $("rEmail").value = r?.email || ""; $("rEmail").readOnly = !!id;
   $("passBox").classList.remove("hide"); $("rPass").required = !id;
   $("webConfig").value = r ? JSON.stringify(r.webConfig, null, 2) : ""; $("webConfig").readOnly = !!id;
-  $("slug").value = r?.slug || ""; drawChoices(r);
+  $("slug").value = r?.slug || ""; drawChoices(r); drawStandPick(r?.stands || []);
   // naya project jodne par owner account banane ke liye password chahiye
   if (id) { $("passBox").classList.remove("hide"); $("passBox").querySelector("label").textContent = "Owner's login password (only needed when you add a new Firebase project)"; }
   else $("passBox").querySelector("label").textContent = "Login password (at least 6 characters)";
@@ -84,6 +85,15 @@ function open(id) {
   $("renew1").classList.toggle("hide", !id); $("renew12").classList.toggle("hide", !id);
   view(true);
   if (r?.slug) showStub(r);
+}
+function drawStandPick(chosen) {
+  $("standPick").replaceChildren(...STANDS.map(s => {
+    const label = document.createElement("label");
+    label.style.cssText = "width:110px;text-align:center;cursor:pointer";
+    label.innerHTML = `<input type="checkbox" name="stand" value="${s.id}" ${chosen.includes(s.id) ? "checked" : ""}> ${esc(s.name)}`;
+    label.prepend(thumb(s.id, 100));
+    return label;
+  }));
 }
 function showStub(r) {
   const c = r.webConfig;
@@ -206,7 +216,7 @@ async function save(action) {
     step = "Firebase " + webConfig.projectId;
     const first = open[webConfig.projectId].db;
     // link aur key sirf owner padh sakta hai (public settings mein nahi)
-    await setDoc(doc(first, "settings", "private"), { sheetUrl, sheetKey, since, slug, write, read: reads });
+    await setDoc(doc(first, "settings", "private"), { sheetUrl, sheetKey, since, slug, write, read: reads, stands: picked("stand") });
     // purana setup (sirf ek project) purane rules par bhi save ho jaye
     if (!same(write, webConfig) || old?.write) await setDoc(doc(first, "settings", "routing"), { config: write });
     // 4. baaki projects mein naya feedback band
@@ -230,7 +240,7 @@ async function save(action) {
     step = "main record";
     const record = { name: record0(), owner: $("owner").value.trim(), phone: $("phone").value.trim(), email, webConfig,
       sheetId: $("sheetId").value.trim(), placeId, sheetUrl: formUrl, sheetKey: formKey, startDate: stamp($("startDate").value, false), ...license,
-      slug, readIds, writeId, sheetSel, write, sheet: sheetUrl, since,
+      stands: picked("stand"), slug, readIds, writeId, sheetSel, write, sheet: sheetUrl, since,
       history: uniq([webConfig, ...(old?.history || []), ...reads]), projects: [...new Set([...done, ...selected.map(c => c.projectId)])] };
     const batch = writeBatch(db);
     batch.set(doc(db, "restaurants", id), record);

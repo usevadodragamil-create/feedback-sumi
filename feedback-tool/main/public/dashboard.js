@@ -6,7 +6,9 @@ import { DEFAULTS, esc, istDay, istStart, istEnd, licenseEnd, isOpen, cleanPlace
 
 const $ = id => document.getElementById(id);
 const STATUSES = ["New", "In progress", "Resolved"], PAGE = 10, LOW = [1, 2, 3];
-let app, auth, db, config, cfg = { ...DEFAULTS }, license = null;
+let app, auth, db, config, cfg = { ...DEFAULTS }, license = null, sheet = null;
+// app/auth/db = jahan naya feedback jata hai. src = jahan jahan se padhna hai (pehla wahi write wala)
+let src = [], home = null, missing = [];
 
 /* ---------- login ---------- */
 const store = {
@@ -15,10 +17,13 @@ const store = {
   del: k => { try { localStorage.removeItem(k); } catch {} }
 };
 const cached = email => { try { return JSON.parse(store.get("rcfg:" + email.toLowerCase())); } catch { return null; } };
+function openApp(c) {
+  const app = getApps().find(a => a.name === c.projectId) || initializeApp(c, c.projectId);
+  return { app, auth: getAuth(app), db: getFirestore(app) };
+}
 function connect(c) {
-  config = c;
-  app = getApps().find(a => a.name === c.projectId) || initializeApp(c, c.projectId);
-  auth = getAuth(app); db = getFirestore(app);
+  config = c; home = openApp(c);
+  ({ app, auth, db } = home);
 }
 // mere (main) Firebase se sirf 1 read
 async function fetchConfig(email, pass) {
@@ -39,11 +44,11 @@ $("login").onsubmit = async e => {
     if (c) try { connect(c); user = (await signInWithEmailAndPassword(auth, email, pass)).user; } catch { store.del("rcfg:" + email.toLowerCase()); }
     if (!user) { c = await fetchConfig(email, pass); connect(c); user = (await signInWithEmailAndPassword(auth, email, pass)).user; }
     store.set("rcfg:" + email.toLowerCase(), JSON.stringify(c)); store.set("rlast", email);
-    await start(user);
+    await start(user, pass);
   } catch (x) { console.warn(x); $("loginErr").textContent = x.message?.startsWith("No ") ? x.message : "Wrong email or password."; }
   $("loginBtn").disabled = false;
 };
-$("out").onclick = async () => { await signOut(auth); store.del("rlast"); location.reload(); };
+$("out").onclick = async () => { await Promise.all([home, ...src].map(s => signOut(s.auth).catch(() => {}))); store.del("rlast"); location.reload(); };
 
 const last = store.get("rlast"), lastCfg = last && cached(last);
 if (lastCfg) {
@@ -51,18 +56,50 @@ if (lastCfg) {
   const un = onAuthStateChanged(auth, u => { un(); u ? start(u) : $("login").classList.remove("hide"); });
 } else $("login").classList.remove("hide");
 
-async function start(user) {
+async function start(user, pass) {
+  ({ app, auth, db } = home);
   const t = await getDoc(doc(db, "team", user.uid)).catch(() => null);
   if (t?.data()?.role !== "owner") {
     await signOut(auth); $("login").classList.remove("hide");
     $("loginErr").textContent = "This account is not on the team list. User ID: " + user.uid; return;
   }
+  sheet = (await getDoc(doc(db, "settings", "private")).catch(() => null))?.data() || null;
+  if (!await connectSources(user.email, pass)) return;
   const [l, s] = await Promise.all([getDoc(doc(db, "license", "status")), getDoc(doc(db, "settings", "profile"))]);
   license = l.data(); cfg = { ...DEFAULTS, ...s.data() };
   $("login").classList.add("hide"); $("app").classList.remove("hide");
   fillSettings(); brand(); plan(); drawQr();
-  onSnapshot(doc(db, "stats", "lifetime"), snap => { life = snap.data() || {}; months = {}; dashboard(); }, loadError);
+  if (missing.length) $("plan").textContent += ` Some older data could not be loaded (${missing.join(", ")}). Please contact your provider.`;
+  const lives = [];
+  src.forEach((s, i) => onSnapshot(doc(s.db, "stats", "lifetime"), snap => {
+    lives[i] = snap.data() || {};
+    if (lives.filter(Boolean).length < src.length) return;
+    life = lives.reduce(add, {}); months = {}; dashboard(); syncSheet();
+  }, loadError));
   watchComplaints();
+}
+// har read project mein usi email/password se login; reload par saved session chalta hai
+async function connectSources(email, pass) {
+  const write = sheet?.write || config, reads = sheet?.read || [];
+  src = []; missing = [];
+  for (const c of [write, ...reads.filter(c => c.projectId !== write.projectId)]) {
+    const s = c.projectId === config.projectId ? home : openApp(c);
+    if (s !== home) {
+      let ok = false;
+      try {
+        if (pass) await signInWithEmailAndPassword(s.auth, email, pass); else await s.auth.authStateReady();
+        ok = !!s.auth.currentUser;
+      } catch (x) { console.warn(x); }
+      if (!ok && !pass) { // storage badal gaya hai, password dobara chahiye
+        await signOut(home.auth); $("login").classList.remove("hide"); $("loginErr").textContent = "Please log in again."; return false;
+      }
+      if (!ok && c === write) throw new Error("No access to the current storage. Please contact your provider.");
+      if (!ok) { missing.push(c.projectId); continue; }
+    }
+    src.push(s);
+  }
+  ({ app, auth, db } = src[0]);
+  return true;
 }
 const loadError = x => { console.error(x); $("plan").textContent = "Data could not load: " + x.message; };
 
@@ -85,9 +122,54 @@ document.querySelector("nav").onclick = e => {
   if (t === "list" && !unsub) resetList();
 };
 
+/* ---------- Google Sheet: sirf naya feedback bhejo ---------- */
+let syncing = false, again = false;
+async function sendToSheet(rows) {
+  // Content-Type header jaan-boojhkar nahi: Apps Script preflight request nahi leta
+  const res = await fetch(sheet.sheetUrl, { method: "POST", body: JSON.stringify({ key: sheet.sheetKey, rows }) });
+  const out = await res.json();
+  if (!out.ok) throw new Error(out.error);
+  return out;
+}
+async function syncSheet() {
+  if (!sheet?.sheetUrl) return;
+  if (missing.length) return $("sheetMsg").textContent = "Google Sheet sync is paused until all data loads.";
+  if (syncing) { again = true; return; }
+  syncing = true;
+  try {
+    let { last } = await sendToSheet(), count = 0;
+    last = Math.max(last, sheet.since || 0); // nayi Sheet mein sirf badalne ke baad ka
+    for (;;) {
+      const lists = await Promise.all(src.map(s => getDocs(query(collection(s.db, "feedback"), where("feedback_date", ">", Timestamp.fromMillis(last)), orderBy("feedback_date"), limit(100)))));
+      const docs = unique(lists.flatMap(l => l.docs).sort((a, b) => at(a.data()) - at(b.data()))).slice(0, 100);
+      if (!docs.length) break;
+      const out = await sendToSheet(docs.map(x => { const r = x.data(); return {
+        id: x.id, time: r.feedback_date.toMillis(), name: r.customer_name, mobile: r.mobile, rating: r.rating,
+        reasons: (r.reasons || []).join(", "), message: r.message, staff: r.staff_name, source: r.source,
+        dob: r.dob, anniversary: r.anniversary }; }));
+      count += out.saved;
+      if (docs.length < 100 || out.last <= last) break;
+      last = out.last;
+    }
+    $("sheetMsg").textContent = `Google Sheet is up to date${count ? ` (${count} new)` : ""}.`;
+  } catch (x) { console.warn(x); $("sheetMsg").textContent = "Google Sheet sync failed: " + x.message; }
+  syncing = false;
+  if (again) { again = false; syncSheet(); }
+}
+
 /* ---------- dashboard: sirf stats documents ---------- */
 let life = {}, months = {}, period = "week", run = 0;
-const month = async id => months[id] ||= (await getDoc(doc(db, "stats", id))).data() || {};
+// kai projects ke stats jodna (numbers judte hain)
+function add(a, b) {
+  for (const [k, v] of Object.entries(b || {}))
+    if (typeof v === "number") a[k] = (a[k] || 0) + v;
+    else if (v && typeof v === "object") a[k] = add(a[k] || {}, v);
+  return a;
+}
+const at = r => r.feedback_date?.toMillis() || 0;
+// ek ID ek hi baar
+const unique = list => [...new Map(list.map(x => [x.id, x])).values()];
+const month = async id => months[id] ||= (await Promise.all(src.map(s => getDoc(doc(s.db, "stats", id))))).map(x => x.data()).reduce(add, {});
 function bar(label, value, max, text) {
   return `<div class="line"><span>${esc(label)}</span><div class="bar"><i style="width:${max ? value / max * 100 : 0}%"></i></div><span>${text ?? value}</span></div>`;
 }
@@ -97,7 +179,7 @@ async function dashboard() {
   const last7 = [...Array(7)].map((_, i) => istDay(Date.now() - (6 - i) * 86400000));
   let days = last7, data, reasons = null, open = "–";
   try {
-    open = (await getCountFromServer(query(collection(db, "feedback"), where("status", "in", ["New", "In progress"]), where("rating", "in", LOW)))).data().count;
+    open = await count([where("status", "in", ["New", "In progress"]), where("rating", "in", LOW)]);
     if (period === "month") {
       const id = $("month").value || today.slice(0, 7), m = await month(id);
       const [y, mo] = id.split("-").map(Number);
@@ -139,6 +221,9 @@ function beep() {
     o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); });
 }
 function watchComplaints() {
+  src.forEach(s => watchSource(s.db));
+}
+function watchSource(db) {
   let newest = null;
   onSnapshot(query(collection(db, "feedback"), where("rating", "in", LOW), orderBy("feedback_date", "desc"), limit(5)), s => {
     const rows = s.docs.map(d => d.data()), time = r => r.feedback_date?.toMillis() || 0;
@@ -156,7 +241,7 @@ $("alertView").onclick = () => { closeAlert(); ["q","fr","from","to"].forEach(i 
   document.querySelector("[data-t=list]").click(); document.querySelector("[data-c=action]").click(); };
 
 /* ---------- feedback list: 10 per page, cursor pagination ---------- */
-let chip = "", page = 0, cursors = [null], unsub = null, rows = [], total = 0;
+let chip = "", page = 0, cursors = [[]], unsub = null, rows = [], total = 0;
 const open_ = new Set();
 // null = in filters se koi result ho hi nahi sakta
 function filters() {
@@ -174,12 +259,13 @@ function filters() {
   if (to) c.push(where("feedback_date", "<=", Timestamp.fromDate(istEnd(to))));
   return c;
 }
-const listQuery = (c, after, n) => query(collection(db, "feedback"), ...c, orderBy("feedback_date", "desc"), ...(after ? [startAfter(after)] : []), limit(n));
+const listQuery = (db, c, after, n) => query(collection(db, "feedback"), ...c, orderBy("feedback_date", "desc"), ...(after ? [startAfter(after)] : []), limit(n));
+const count = async c => (await Promise.all(src.map(s => getCountFromServer(query(collection(s.db, "feedback"), ...c))))).reduce((a, x) => a + x.data().count, 0);
 async function resetList() {
-  page = 0; cursors = [null]; total = 0; open_.clear(); $("items").innerHTML = "";
+  page = 0; cursors = [[]]; total = 0; open_.clear(); $("items").innerHTML = "";
   load();
   const c = filters(); if (!c) return;
-  try { total = (await getCountFromServer(query(collection(db, "feedback"), ...c))).data().count; pager(); } catch (x) { console.warn(x); }
+  try { total = await count(c); pager(); } catch (x) { console.warn(x); }
 }
 let hasNext = false;
 function pager() {
@@ -190,14 +276,23 @@ function load() {
   unsub?.(); unsub = null;
   const c = filters();
   if (!c) { rows = []; hasNext = false; render(); return; }
-  // 1 extra document se pata chalta hai ki agla page hai ya nahi
-  unsub = onSnapshot(listQuery(c, cursors[page], PAGE + 1), s => {
-    hasNext = s.docs.length > PAGE;
-    const docs = s.docs.slice(0, PAGE);
-    cursors[page + 1] = docs.at(-1) || null;
-    rows = docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+  // har project se 1 extra document, phir date se milakar 10; cursor har project ka alag
+  const lists = [], here = cursors[page];
+  const stops = src.map((s, i) => onSnapshot(listQuery(s.db, c, here[i], PAGE + 1), snap => {
+    lists[i] = snap.docs;
+    if (lists.filter(Boolean).length < src.length) return;
+    const groups = new Map();
+    lists.flatMap((docs, n) => docs.map(d => ({ d, n, r: { id: d.id, ...d.data({ serverTimestamps: "estimate" }), _s: n } })))
+      .sort((a, b) => at(b.r) - at(a.r))
+      .forEach(x => groups.has(x.r.id) ? groups.get(x.r.id).push(x) : groups.set(x.r.id, [x]));
+    const all = [...groups.values()], shown = all.slice(0, PAGE), next = [...here];
+    shown.flat().forEach(x => next[x.n] = x.d);
+    hasNext = all.length > PAGE;
+    cursors[page + 1] = next;
+    rows = shown.map(g => g[0].r);
     render();
-  }, x => { $("items").innerHTML = `<div class="card">Could not load: ${esc(x.message)}</div>`; });
+  }, x => { $("items").innerHTML = `<div class="card">Could not load: ${esc(x.message)}</div>`; }));
+  unsub = () => stops.forEach(stop => stop());
 }
 $("prev").onclick = () => { page--; $("items").innerHTML = ""; load(); scrollTo(0, 0); };
 $("next").onclick = () => { page++; $("items").innerHTML = ""; load(); scrollTo(0, 0); };
@@ -254,7 +349,7 @@ $("q").oninput = () => { clearTimeout(timer); timer = setTimeout(resetList, 500)
 $("items").oninput = e => { const c = e.target.closest("[data-id]"); if (c) c.dataset.dirty = 1; };
 $("items").onclick = async e => {
   const a = e.target.dataset.a; if (!a) return;
-  const el = e.target.closest("[data-id]"), r = rows.find(x => x.id === el.dataset.id), ref = doc(db, "feedback", r.id);
+  const el = e.target.closest("[data-id]"), r = rows.find(x => x.id === el.dataset.id), ref = doc(src[r._s].db, "feedback", r.id);
   if (a === "more") {
     const show = !open_.has(r.id); show ? open_.add(r.id) : open_.delete(r.id);
     el.querySelector(".more").classList.toggle("hide", !show); e.target.textContent = show ? "Hide details" : "View details"; return;
@@ -271,7 +366,7 @@ $("items").onclick = async e => {
 function removeFeedback(r) {
   const k = "s" + r.rating, one = () => ({ total: increment(-1), [k]: increment(-1) });
   const stats = () => ({ ...one(), ...(r.reasons?.length && { reasons: Object.fromEntries(r.reasons.map(x => [x, { [r.rating >= 4 ? "pos" : "neg"]: increment(-1) }])) }) });
-  const b = writeBatch(db);
+  const db = src[r._s].db, b = writeBatch(db); // jis project ka feedback, usi ke stats
   b.delete(doc(db, "feedback", r.id));
   b.set(doc(db, "stats", "lifetime"), stats(), { merge: true });
   b.set(doc(db, "stats", r.day.slice(0, 7)), { ...stats(), days: { [r.day.slice(8)]: one() } }, { merge: true });
@@ -323,14 +418,15 @@ $("csv").onclick = async () => {
   const c = filters(), all = [];
   $("csv").disabled = true;
   try {
-    for (let after = null; c;) {
-      const s = await getDocs(listQuery(c, after, 500));
-      all.push(...s.docs.map(d => d.data()));
+    for (const source of c ? src : []) for (let after = null; ;) {
+      const s = await getDocs(listQuery(source.db, c, after, 500));
+      all.push(...s.docs);
       if (s.docs.length < 500) break;
       after = s.docs.at(-1);
     }
+    const data = unique(all).map(d => d.data()).sort((a, b) => at(b) - at(a));
     const out = [["Date","Rating","Comment","Name","Mobile","Staff","Reasons","Source","DOB","Anniversary","Status","Assigned to","Notes"],
-      ...all.map(r => [when(r.feedback_date), r.rating, r.message, r.customer_name, r.mobile, r.staff_name, (r.reasons || []).join("; "), r.source, r.dob, r.anniversary, r.status, r.assignee, r.notes])];
+      ...data.map(r => [when(r.feedback_date), r.rating, r.message, r.customer_name, r.mobile, r.staff_name, (r.reasons || []).join("; "), r.source, r.dob, r.anniversary, r.status, r.assignee, r.notes])];
     const blob = new Blob(["\ufeff" + out.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "feedback.csv" }).click();
   } catch (x) { alert("Could not export: " + x.message); }
@@ -377,7 +473,7 @@ $("settings").onsubmit = async e => {
 };
 
 /* ---------- QR ---------- */
-const qrUrl = () => cfg.qrUrl || `https://${config.projectId}.web.app/`;
+const qrUrl = () => cfg.qrUrl || (sheet?.slug ? new URL(`../../../${sheet.slug}/`, location.href).href : `https://${config.projectId}.web.app/`);
 function drawQr() {
   $("qrNote").textContent = isOpen(license) ? "Customers scan this code to share feedback." : "The form is closed right now, so scanning this code will not accept feedback.";
   $("qrList").innerHTML = `<div class="card" style="text-align:center"><h2>${esc(cfg.businessName)}</h2><div class="qr"></div><p class="muted" style="word-break:break-all">${esc(qrUrl())}</p>

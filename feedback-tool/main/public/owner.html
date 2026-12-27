@@ -6,7 +6,7 @@
   <label for="pass">Password</label><input id="pass" type="password" required autocomplete="current-password">
   <p class="err" id="loginErr" role="alert"></p><button class="full">Log in</button></form>
 <div id="app" class="shell hide">
-  <nav><b>Admin</b><button class="on" id="navList">Restaurants</button><button id="add">Add restaurant</button><button id="out">Log out</button></nav>
+  <nav><b>Admin</b><button class="on" id="navList">Restaurants</button><button id="add">Add restaurant</button><button id="navStore">Storage</button><button id="out">Log out</button></nav>
   <main class="main">
     <section id="listView"><h1>Restaurants</h1><div class="card scroll"><table><thead><tr><th>Restaurant</th><th>Owner</th><th>Phone</th><th>Plan</th><th>Ends</th><th>QR</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
     <form id="edit" class="card hide" style="max-width:600px">
@@ -17,7 +17,14 @@
       <label for="rEmail">Login email</label><input id="rEmail" type="email" required autocomplete="off">
       <div id="passBox"><label for="rPass">Login password (at least 6 characters)</label><input id="rPass" type="text" minlength="6" autocomplete="off"></div>
       <label for="webConfig">Restaurant Firebase web config (paste from Firebase console)</label><textarea id="webConfig" rows="7" required></textarea>
+      <label for="aPass">Your password in this restaurant's Firebase (must differ from your admin login)</label><input id="aPass" type="password" required autocomplete="new-password">
+      <label>Firebase: read feedback from</label><div id="readList"></div>
+      <label>Firebase: write new feedback to (one only)</label><div id="writeList"></div>
       <label for="sheetId">Google Sheet ID</label><input id="sheetId" maxlength="200">
+      <label for="sheetUrl">Sheet web app link (optional)</label><input id="sheetUrl" type="url" maxlength="300" placeholder="https://script.google.com/macros/s/.../exec">
+      <label for="sheetKey">Sheet secret key</label><input id="sheetKey" maxlength="100" autocomplete="off">
+      <label>Google Sheet: write new feedback to (one only)</label><div id="sheetList"></div>
+      <label for="slug">Folder name for QR link (optional, for example sharma-dhaba)</label><input id="slug" maxlength="40" autocomplete="off">
       <label for="placeId">Google Place ID or review link</label><input id="placeId" maxlength="300">
       <label for="startDate">Start date</label><input id="startDate" type="date" required>
       <label for="expiryDate">Expiry date</label><input id="expiryDate" type="date" required>
@@ -28,6 +35,25 @@
       <p class="err" id="msg" role="alert"></p>
       <div class="acts"><button id="save">Save</button><button type="button" class="alt" id="renew1">Renew 1 month</button><button type="button" class="alt" id="renew12">Renew 1 year</button></div>
     </form>
+    <section id="storeView" class="hide" style="max-width:600px"><h1>Storage</h1>
+      <div class="card scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Used by</th><th></th></tr></thead><tbody id="storeRows"></tbody></table></div>
+      <form id="storeForm" class="card">
+        <h2 id="storeTitle">Add storage</h2>
+        <label for="stType">Type</label><select id="stType"><option value="firebase">Firebase project</option><option value="sheet">Google Sheet web app</option></select>
+        <label for="stLabel">Name</label><input id="stLabel" required maxlength="60">
+        <div id="stFb"><label for="stConfig">Firebase web config</label><textarea id="stConfig" rows="7"></textarea></div>
+        <div id="stSheet" class="hide"><label for="stUrl">Sheet web app link</label><input id="stUrl" type="url" maxlength="300" placeholder="https://script.google.com/macros/s/.../exec">
+          <label for="stKey">Sheet secret key</label><input id="stKey" maxlength="100" autocomplete="off"></div>
+        <label class="check"><input id="stActive" type="checkbox" checked>Active</label>
+        <p class="err" id="stMsg" role="alert"></p>
+        <div class="acts"><button>Save</button><button type="button" class="alt" id="stNew">New</button><button type="button" class="danger hide" id="stDel">Delete</button></div>
+      </form>
+    </section>
+    <div id="stubBox" class="card hide" style="max-width:600px">
+      <h2>QR folder file</h2><p class="muted" id="stubHelp"></p>
+      <textarea id="stubText" rows="4" readonly></textarea>
+      <div class="acts"><button type="button" id="stubCopy">Copy</button></div>
+    </div>
   </main>
 </div>
 <script type="module" src="owner.js"></script></body></html>

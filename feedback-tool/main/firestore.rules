@@ -12,6 +12,10 @@ service cloud.firestore {
       allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow list, create, update: if isAdmin();
     }
+    // Firebase configs aur Sheet links ki list (isme Sheet key bhi hai)
+    match /storage/{id} {
+      allow read, write: if isAdmin();
+    }
     match /audit_logs/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.time == request.time;

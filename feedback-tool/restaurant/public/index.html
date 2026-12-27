@@ -56,7 +56,11 @@ const CONFIG = {
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, doc, collection, getDoc, writeBatch, increment, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { DEFAULTS, esc, istDay, isOpen, searchKeys } from "./common.js";
-const db = getFirestore(initializeApp(CONFIG)), $ = id => document.getElementById(id);
+// QR link mein restaurant ka p (project ID) aur k (API key) ho to wahi, warna upar wala CONFIG
+const link = new URLSearchParams(location.search);
+const HOME = link.get("p") && link.get("k") ? { projectId: link.get("p"), apiKey: link.get("k") } : CONFIG;
+let db = getFirestore(initializeApp(HOME));
+const $ = id => document.getElementById(id);
 let cfg = DEFAULTS, rating = 0, saved = "";
 const picked = new Set();
 
@@ -109,8 +113,12 @@ const digitsOk = p => { const n = p.replace(/\D/g, "").length; return n >= 7 && 
 const toggleDates = () => $("dates").classList.toggle("hide", !($("name").value.trim() && $("phone").value.replace(/\D/g, "").length >= 10));
 $("name").oninput = $("phone").oninput = toggleDates;
 
-// sirf 2 reads: license aur settings
+// sirf 3 reads: naya feedback kahan jayega, license aur settings
 try {
+  // permission-denied = purane rules, tab pehle jaisa isi project mein
+  const route = await getDoc(doc(db, "settings", "routing")).catch(x => { if (x.code !== "permission-denied") throw x; return null; });
+  const target = route?.data()?.config;
+  if (target && target.projectId !== HOME.projectId) db = getFirestore(initializeApp(target, "write"));
   const [lic, set] = await Promise.all([getDoc(doc(db, "license", "status")), getDoc(doc(db, "settings", "profile"))]);
   if (set.exists()) cfg = { ...DEFAULTS, ...set.data() };
   render();

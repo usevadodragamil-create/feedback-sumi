@@ -40,6 +40,10 @@ await t('public cannot read feedback', no(getDocs(collection(pub(),'feedback')))
 await t('public cannot read stats', no(getDoc(doc(pub(),'stats/lifetime'))));
 await t('public cannot read team', no(getDoc(doc(pub(),'team/own'))));
 await t('public reads license', ok(getDoc(doc(pub(),'license/status'))));
+await t('admin saves sheet key', ok(setDoc(doc(adm(),'settings/private'),{sheetUrl:'u',sheetKey:'k'})));
+await t('owner reads sheet key', ok(getDoc(doc(own(),'settings/private'))));
+await t('public cannot read sheet key', no(getDoc(doc(pub(),'settings/private'))));
+await t('owner cannot change sheet key', no(setDoc(doc(own(),'settings/private'),{sheetKey:'x'})));
 await t('owner reads feedback', ok(getDocs(collection(own(),'feedback'))));
 await t('owner updates status', ok(updateDoc(doc(own(),'feedback/a'),{status:'Resolved',notes:'x',assignee:'y'})));
 await t('owner cannot change rating', no(updateDoc(doc(own(),'feedback/a'),{rating:1})));
@@ -51,4 +55,18 @@ await t('admin adds owner', ok(setDoc(doc(adm(),'team/new'),{role:'owner'})));
 await t('owner delete + decrement', ok((()=>{const db=own(),b=writeBatch(db); b.delete(doc(db,'feedback/a')); b.set(doc(db,'stats/lifetime'),{total:increment(-1),s5:increment(-1)},{merge:true}); return b.commit();})()));
 for (const [n,l] of [['qr off',{qrOn:false}],['inactive',{active:false}],['expired',{expiryDate:Timestamp.fromMillis(Date.now()-1000)}],['trial ended',{testMode:true,testEndDate:Timestamp.fromMillis(Date.now()-1000)}]]) { await seed(l); await t(n+' rejected', no(submit(pub()))); }
 await seed({testMode:true,testEndDate:Timestamp.fromMillis(Date.now()+864e5)}); await t('trial running accepted', ok(submit(pub())));
-console.log('failures', fails); await env.cleanup(); process.exit(0);
+await seed();
+await t('public reads routing', ok(getDoc(doc(pub(),'settings/routing'))));
+await t('admin writes routing', ok(setDoc(doc(adm(),'settings/routing'),{config:{projectId:'x'}})));
+await t('owner cannot change routing', no(setDoc(doc(own(),'settings/routing'),{config:{}})));
+await t('public cannot change routing', no(setDoc(doc(pub(),'settings/routing'),{config:{}})));
+// main (developer) project ke rules: storage list sirf admin
+const mainEnv = await initializeTestEnvironment({ projectId: 'demo-m', firestore: { rules: fs.readFileSync(new URL('../main/firestore.rules', import.meta.url),'utf8'), host: '127.0.0.1', port: 8080 } });
+await mainEnv.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(),'admins/boss'),{active:true}));
+const boss = mainEnv.authenticatedContext('boss').firestore(), other = mainEnv.authenticatedContext('rest').firestore();
+await t('admin adds storage', ok(setDoc(doc(boss,'storage/a'),{type:'sheet',key:'k'})));
+await t('admin lists storage', ok(getDocs(collection(boss,'storage'))));
+await t('restaurant login cannot read storage', no(getDoc(doc(other,'storage/a'))));
+await t('public cannot read storage', no(getDoc(doc(mainEnv.unauthenticatedContext().firestore(),'storage/a'))));
+await mainEnv.cleanup();
+console.log('failures', fails); await env.cleanup(); process.exit(fails ? 1 : 0);

@@ -22,7 +22,7 @@ CLI ek baar install karein: `npm install -g firebase-tools`, phir `firebase logi
 
 ## B. Har naya restaurant
 1. **Restaurant ke Google account** se Firebase project banayein. Steps A2, A3 karein aur Web app banakar config copy karein.
-2. Authentication → Users → **apna admin email aur wahi admin password** wala user banayein. UID copy karein.
+2. Authentication → Users → **apna admin email aur alag password** wala user banayein (har restaurant ke liye alag, aur aapke main login password se alag). Admin Panel Save karte waqt yahi maangega. UID copy karein.
 3. Firestore → collection `team` → document ID = UID → field `role` (string) = `admin`.
 4. `restaurant/` folder ki copy banayein. `public/index.html` mein upar `CONFIG` bharein.
 5. Us folder mein: `firebase use --add` → `firebase deploy --only firestore,hosting`
@@ -32,16 +32,38 @@ CLI ek baar install karein: `npm install -g firebase-tools`, phir `firebase logi
 
 Password badalna ho to dono projects ke Authentication mein badlein (aapka aur restaurant ka).
 
-## C. Google Sheet + Apps Script (restaurant ke Google account mein)
-1. Nayi Google Sheet banayein. Uska ID (URL mein `/d/` ke baad) Admin Panel mein daalein.
-2. Extensions → Apps Script. `Code.gs` paste karein aur upar `PROJECT_ID` bharein.
-3. Project Settings → "Show appsscript.json" ON → file ka content `appsscript.json` se badlein.
-4. Project Settings → Google Cloud Platform (GCP) Project → **Change project** → Firebase project ka *Project number* daalein.
-5. Agar maange to Google Cloud Console mein OAuth consent screen bharein, aur publishing status **In production** rakhein. "Testing" mein authorization 7 din mein expire ho sakta hai.
-6. Editor mein `setup` function Run karein → permissions Allow karein. Teen sheets aur hourly trigger ban jayenge.
-7. Koi "Deploy as web app" **nahi** karna hai.
+## C. Google Sheet (restaurant ke Google account mein)
+1. Nayi Google Sheet → Extensions → Apps Script. `Code.gs` paste karke Save.
+2. Upar `setup` chunkar **Run** → Allow. Execution log se **SECRET KEY** copy karein.
+3. **Deploy → New deployment → Web app**. Execute as: **Me**. Who has access: **Anyone**. Deploy karke **/exec** wala link copy karein.
+4. Admin Panel → restaurant → **Sheet web app link** aur **Sheet secret key** daalkar Save.
+5. Restaurant owner dashboard kholega to naya feedback Sheet mein chala jayega.
 
-Ye account Firebase project ka Owner ya Editor hona chahiye. Bill Amount staff `Visit History` sheet mein bharega.
+Cloud project jodna ya consent screen banana zaroori nahi. Code badlein to **Deploy → Manage deployments → Edit → New version**. Bill Amount staff `Visit History` mein bharega.
+
+## C2. Ek se zyada storage (Firebase badalna, nayi Sheet)
+
+**Pehli baar, ye update lagane ke baad**
+1. Main Firebase mein `main/firestore.rules` Publish karein (Storage list isi se chalegi).
+2. Har restaurant project mein `restaurant/firestore.rules` Publish karein.
+
+**Naya Firebase jodna**
+1. Naye project par section B ke step 1-3, rules aur indexes karein. Admin user ka password us restaurant ke pehle project wala hi rakhein.
+2. Admin Panel > Storage > Type "Firebase project" > config paste > Save.
+3. Admin Panel > Restaurants > Edit > "read from" mein purane aur naye par tick, "write new feedback to" mein naya chunein.
+4. Owner ka login password aur restaurant project wala admin password bharein > Save.
+5. Manager dashboard par dobara login karega.
+
+**Nayi Sheet:** section C ke step 1-3 > Storage mein "Google Sheet web app" add karein > restaurant Edit mein chunein > Save.
+Nayi Sheet mein badalne ke baad ka hi feedback jata hai. Badalne se pehle dashboard ek baar khol lein.
+
+**Yaad rakhein**
+- Pehla project (jiska config restaurant form mein hai) kabhi delete na karein: login aur QR page usi se shuru hote hain.
+- Owner ka password badlein to us restaurant ke har project mein aur main project mein same rakhein.
+- Ek Firebase project ya Sheet ek hi restaurant ko milti hai.
+- Jo storage kisi restaurant mein laga hai wo band ya delete nahi hota.
+
+**Folder wala QR link:** restaurant form mein "Folder name" bharkar Save karein. Jo text dikhe use GitHub par `folder-name/index.html` (repo ke sabse upar) mein paste karein. Ye link GitHub Pages ke liye hai. Dashboard > Settings mein "QR page link" khali rakhein, warna wahi purana link dikhega.
 
 ## D. Firebase Storage (optional)
 OFF rahe to kuch nahi karna; chhota logo Firestore mein save hota hai. ON karna ho to:
@@ -69,7 +91,7 @@ Aakhir mein `failures 0` aana chahiye.
 - [ ] 11+ feedback → Next/Previous chalein.
 - [ ] Naam aur mobile se search; From/To chunkar CSV.
 - [ ] Share Online ki PNG mein mobile number na ho.
-- [ ] Apps Script mein `syncFeedback` Run → Sheet mein data; dobara Run par duplicate na bane; same mobile par Total Visits badhe.
+- [ ] Dashboard kholein → Sheet mein data; page reload par duplicate na bane; same mobile par Total Visits badhe.
 - [ ] Settings mein "staff" aur "How did you hear" untick → form se gayab.
 
 ## Jaanne wali baatein

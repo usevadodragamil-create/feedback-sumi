@@ -1,87 +1,80 @@
-// Is Sheet se juda script. Koi web app deploy NAHI karna hai.
-const PROJECT_ID = 'PASTE_RESTAURANT_PROJECT_ID';
+/** @OnlyCurrentDoc */
+// Is Sheet se juda script. Ise Web app ki tarah deploy karein (Execute as: Me, Who has access: Anyone).
+// Data restaurant owner ka dashboard bhejta hai. Secret key ke bina kuch nahi likha jaata.
 const SHEETS = {
   'Customers': ['Mobile', 'Name', 'First Visit', 'Last Visit', 'Total Visits', 'DOB', 'Anniversary'],
   'Visit History': ['Feedback ID', 'Date', 'Mobile', 'Name', 'Rating', 'Reasons', 'Message', 'Staff', 'Source', 'Bill Amount'],
   'Special Occasions': ['Mobile', 'Name', 'Occasion', 'Date']
 };
 
-// ek baar haath se chalayein
+// ek baar Run karein: tabs banenge aur secret key log mein dikhegi
 function setup() {
   const book = SpreadsheetApp.getActive();
   Object.keys(SHEETS).forEach(name => {
     const sh = book.getSheetByName(name) || book.insertSheet(name);
     if (sh.getLastRow() === 0) { sh.appendRow(SHEETS[name]); sh.setFrozenRows(1); }
-    if (name !== 'Visit History') sh.getRange('A:A').setNumberFormat('@');
-    else sh.getRange('C:C').setNumberFormat('@');
+    sh.getRange(name === 'Visit History' ? 'C:C' : 'A:A').setNumberFormat('@');
   });
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'syncFeedback').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('syncFeedback').timeBased().everyHours(1).create();
-  syncFeedback();
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty('key');
+  if (!key) { key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); props.setProperty('key', key); }
+  Logger.log('SECRET KEY: ' + key);
 }
 
-function syncFeedback() {
+function doPost(e) {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return;
+  let locked = false;
   try {
+    const body = JSON.parse(e.postData.contents);
     const props = PropertiesService.getScriptProperties();
-    const book = SpreadsheetApp.getActive();
-    const customers = book.getSheetByName('Customers');
-    const history = book.getSheetByName('Visit History');
-    const occasions = book.getSheetByName('Special Occasions');
-    const seen = new Set(column_(history, 1));
-    const custRow = indexRows_(customers, r => r[0]);
-    const occRow = indexRows_(occasions, r => r[0] + '|' + r[2]);
-
-    let last = props.getProperty('lastSync') || '1970-01-01T00:00:00Z';
-    let docs;
-    do {
-      docs = query_(last);
-      docs.forEach(d => {
-        last = d.f.feedback_date.timestampValue;
-        if (seen.has(d.id)) return;
-        const v = k => d.f[k] ? (d.f[k].stringValue !== undefined ? d.f[k].stringValue : d.f[k].integerValue) : '';
-        const date = new Date(last);
-        const mobile = String(v('mobile') || '').replace(/\D/g, '').slice(-10);
-        const name = safe_(v('customer_name'));
-        const reasons = ((d.f.reasons && d.f.reasons.arrayValue.values) || []).map(x => x.stringValue).join(', ');
-
-        if (mobile) upsertCustomer_(customers, custRow, mobile, name, date, v('dob'), v('anniversary'));
-        history.appendRow([d.id, date, mobile, name, Number(v('rating')), safe_(reasons), safe_(v('message')), safe_(v('staff_name')), safe_(v('source')), '']);
-        if (mobile) [['Birthday', v('dob')], ['Anniversary', v('anniversary')]].forEach(o => {
-          if (!o[1]) return;
-          const key = mobile + '|' + o[0], row = [mobile, name, o[0], o[1]];
-          if (occRow[key]) occasions.getRange(occRow[key], 1, 1, 4).setValues([row]);
-          else { occasions.appendRow(row); occRow[key] = occasions.getLastRow(); }
-        });
-        seen.add(d.id);
-      });
-      SpreadsheetApp.flush();
-      props.setProperty('lastSync', last);
-    } while (docs.length === 200);
+    const key = props.getProperty('key');
+    if (!key || body.key !== key) return reply_({ ok: false, error: 'Wrong key' });
+    lock.waitLock(20000);
+    locked = true;
+    const saved = body.rows ? save_(body.rows, props) : 0;
+    return reply_({ ok: true, saved: saved, last: Number(props.getProperty('last') || 0) });
+  } catch (x) {
+    return reply_({ ok: false, error: String(x.message || x) });
   } finally {
-    lock.releaseLock();
+    if (locked) lock.releaseLock();
   }
 }
+function reply_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
 
-// sirf naya feedback, sabse purana pehle
-function query_(after) {
-  const url = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents:runQuery';
-  const res = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-    muteHttpExceptions: true,
-    payload: JSON.stringify({ structuredQuery: {
-      from: [{ collectionId: 'feedback' }],
-      where: { fieldFilter: { field: { fieldPath: 'feedback_date' }, op: 'GREATER_THAN', value: { timestampValue: after } } },
-      orderBy: [{ field: { fieldPath: 'feedback_date' }, direction: 'ASCENDING' }],
-      limit: 200
-    } })
+function save_(rows, props) {
+  const book = SpreadsheetApp.getActive();
+  const customers = book.getSheetByName('Customers');
+  const history = book.getSheetByName('Visit History');
+  const occasions = book.getSheetByName('Special Occasions');
+  const seen = new Set(column_(history, 1));
+  const custRow = indexRows_(customers, r => r[0]);
+  const occRow = indexRows_(occasions, r => r[0] + '|' + r[2]);
+  let last = Number(props.getProperty('last') || 0), saved = 0;
+
+  rows.forEach(d => {
+    last = Math.max(last, Number(d.time) || 0);
+    const id = safe_(d.id);
+    if (!id || seen.has(id)) return;
+    const date = new Date(Number(d.time));
+    const mobile = String(d.mobile || '').replace(/\D/g, '').slice(-10);
+    const name = safe_(d.name), dob = safe_(d.dob), anniversary = safe_(d.anniversary);
+
+    if (mobile) upsertCustomer_(customers, custRow, mobile, name, date, dob, anniversary);
+    history.appendRow([id, date, mobile, name, Number(d.rating), safe_(d.reasons), safe_(d.message), safe_(d.staff), safe_(d.source), '']);
+    if (mobile) [['Birthday', dob], ['Anniversary', anniversary]].forEach(o => {
+      if (!o[1]) return;
+      const k = mobile + '|' + o[0], row = [mobile, name, o[0], o[1]];
+      if (occRow[k]) occasions.getRange(occRow[k], 1, 1, 4).setValues([row]);
+      else { occasions.appendRow(row); occRow[k] = occasions.getLastRow(); }
+    });
+    seen.add(id);
+    saved++;
   });
-  if (res.getResponseCode() !== 200) throw new Error('Firestore ' + res.getResponseCode() + ': ' + res.getContentText());
-  return JSON.parse(res.getContentText()).filter(r => r.document)
-    .map(r => ({ id: r.document.name.split('/').pop(), f: r.document.fields }));
+  SpreadsheetApp.flush();
+  props.setProperty('last', String(last));
+  return saved;
 }
 
 // Total Visits aur dates badhte hain; staff ke doosre columns ko chheda nahi jaata

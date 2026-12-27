@@ -24,6 +24,18 @@ service cloud.firestore {
       allow write: if isOwner() || isAdmin();
     }
 
+    // QR page isse jaanta hai ki naya feedback kis project mein likhna hai
+    match /settings/routing {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+
+    // Sheet ka link aur key: public nahi
+    match /settings/private {
+      allow get: if isOwner() || isAdmin();
+      allow write: if isAdmin();
+    }
+
     // ---------- feedback ----------
     function two(n) { return (n < 10 ? '0' : '') + string(n); }
     // India time ki tareekh

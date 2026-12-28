@@ -1,13 +1,17 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Feedback management</title><link rel="stylesheet" href="style.css">
+<title>RestoFeed</title><meta name="theme-color" content="#021E42"><link rel="icon" href="brand/icon-48.png"><link rel="apple-touch-icon" href="brand/icon-180.png"><link rel="manifest" href="admin.webmanifest"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="brand.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body>
+<div class="splash" aria-hidden="true"><img class="splash-r" src="brand/logo.png" alt=""><img class="splash-w" src="brand/wordmark.png" alt=""><p>Restaurant feedback, made smarter</p></div>
+<header class="top"><img class="top-word" src="brand/wordmark.png" alt="RestoFeed">
+  <div class="acc hide" id="acc"><button type="button" id="accBtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg><span>Account</span></button>
+    <div class="acc-menu hide" id="accMenu"><b id="accName"></b><span id="accEmail"></span><button type="button" id="out">Log out</button></div></div></header>
 <form id="login" class="card login hide"><h1>Welcome back</h1><p class="muted">Team login</p>
   <label for="email">Email</label><input id="email" type="email" required autocomplete="username">
   <label for="pass">Password</label><input id="pass" type="password" required autocomplete="current-password">
   <p class="err" id="loginErr" role="alert"></p><button class="full" id="loginBtn">Log in</button></form>
 <div id="app" class="shell hide">
-  <nav><img id="navLogo" class="logo hide" alt=""><b id="brandName">Feedback</b><button data-t="dash" class="on">Dashboard</button><button data-t="list">Feedback</button><button data-t="qrTab">QR code</button><button data-t="settings">Settings</button><button id="out">Log out</button></nav>
+  <nav><img id="navLogo" class="logo hide" alt=""><b id="brandName">Feedback</b><button data-t="dash" class="on">Dashboard</button><button data-t="list">Feedback</button><button data-t="custTab">Customers</button><button data-t="surpriseTab">Surprise</button><button data-t="qrTab">QR code</button><button data-t="settings">Settings</button></nav>
   <main class="main">
   <p class="muted" id="plan"></p>
   <p class="muted" id="sheetMsg"></p>
@@ -15,6 +19,8 @@
     <h1>Dashboard</h1>
     <div class="chips" id="period"><button class="on" data-p="week">Weekly</button><button data-p="month">Monthly</button><button data-p="life">Lifetime</button></div>
     <input type="month" id="month" class="hide" aria-label="Month" style="max-width:220px;margin-bottom:14px">
+    <div id="reportBox" class="card row hide"><label class="muted" style="margin:0">Report month<input type="month" id="rMonth"></label><button type="button" id="rBtn" style="flex:0 0 auto">Monthly report (PDF)</button></div>
+    <div id="latest" class="hide"></div>
     <div id="dashBody"></div>
   </section>
   <section id="list" class="hide"><h1>Feedback</h1>
@@ -26,13 +32,25 @@
     <div id="items"></div>
     <div class="pager"><button class="alt" id="prev">Previous</button><span id="pageNo"></span><button class="alt" id="next">Next</button></div>
   </section>
-  <section id="qrTab" class="hide"><h1>QR code</h1><p class="muted" id="qrNote"></p><div class="two" id="qrList"></div><div id="standList" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px"></div></section>
+  <section id="custTab" class="hide"><h1>Customers</h1>
+    <div class="card row"><input id="custQ" placeholder="Search name or mobile"><button type="button" id="custAdd" style="flex:0 0 auto">Add customer</button></div>
+    <form id="custForm" class="card hide" style="max-width:560px"><label for="cName">Name</label><input id="cName" required maxlength="80">
+      <label for="cMobile">Mobile (10 digits)</label><input id="cMobile" type="tel" required maxlength="20">
+      <label for="cDob">Date of birth (optional)</label><input id="cDob" type="date">
+      <label for="cAnniv">Anniversary (optional)</label><input id="cAnniv" type="date"><button class="full">Save customer</button></form>
+    <p class="err" id="custMsg"></p>
+    <div class="card scroll"><table><thead><tr><th>Name</th><th>Mobile</th><th>Birthday</th><th>Anniversary</th><th>Visits</th><th></th></tr></thead><tbody id="custRows"></tbody></table></div>
+    <div class="pager"><button type="button" class="alt" id="custPrev">Previous</button><span id="custPage"></span><button type="button" class="alt" id="custNext">Next</button></div></section>
+  <section id="surpriseTab" class="hide"><h1>Surprise</h1><p class="muted">Birthdays and anniversaries from today to the next 7 days. WhatsApp opens with the message ready; you press Send. Change the message in Settings.</p>
+    <p class="err" id="surpriseMsg"></p>
+    <div class="card scroll"><table><thead><tr><th>Customer</th><th>Occasion</th><th>Date</th><th></th></tr></thead><tbody id="surpriseRows"></tbody></table></div></section>
+  <section id="qrTab" class="hide"><h1>QR code</h1><p class="muted" id="qrNote"></p><div id="tableBox" class="card row hide" style="max-width:560px"><label class="muted" style="margin:0">QR for<select id="tableSel"></select></label><button type="button" class="alt" id="printTables" style="flex:0 0 auto">Print all tables</button></div><div class="two" id="qrList"></div><div id="standList" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:12px"></div></section>
   <div id="settingsWrap" class="hide"><h1>Settings</h1>
   <form id="settings"><div class="card" style="max-width:560px">
     <label for="sName">Business name</label><input id="sName" required maxlength="80">
     <label for="sLogo">Logo</label><input id="sLogo" type="file" accept="image/*">
     <label class="check"><input id="sNoLogo" type="checkbox">Remove logo</label>
-    <label for="sColor">Brand colour</label><input id="sColor" type="color" style="height:46px">
+    <label for="sColor">Brand colour (QR page)</label><input id="sColor" type="color" style="height:46px">
     <label for="sPlace">Google Place ID</label><input id="sPlace" maxlength="300">
     <label for="sAsp">Reason buttons (one per line, up to 8)</label><textarea id="sAsp" rows="6"></textarea>
     <label class="check"><input id="sStaff" type="checkbox">Ask which staff member served</label>
@@ -40,6 +58,10 @@
     <label for="sSources">Options for that question (one per line)</label><textarea id="sSources" rows="5"></textarea>
     <label for="sQrUrl">QR page link (leave blank for the default)</label><input id="sQrUrl" type="url" maxlength="300">
     <label class="check"><input id="sStorage" type="checkbox">Use Firebase Storage for the logo (needs the Blaze plan)</label>
+    <label for="sBday">Birthday WhatsApp message</label><textarea id="sBday" rows="3" maxlength="600"></textarea>
+    <label for="sAnniv">Anniversary WhatsApp message</label><textarea id="sAnniv" rows="3" maxlength="600"></textarea>
+    <p class="muted">{name}, {restaurant} and {date} are filled in automatically.</p>
+    <div id="tablesRow" class="hide"><label for="sTables">Number of tables (for table QR)</label><input id="sTables" type="number" min="0" max="200"></div>
     <p class="muted" id="saveMsg"></p><button>Save settings</button></div></form></div>
   </main>
 </div>

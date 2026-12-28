@@ -36,6 +36,14 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // customers ki list aur uski jaankari: sirf restaurant owner
+    match /customers/{mobile} {
+      allow read, write: if isOwner();
+    }
+    match /meta/{id} {
+      allow read, write: if isOwner();
+    }
+
     // ---------- feedback ----------
     function two(n) { return (n < 10 ? '0' : '') + string(n); }
     // India time ki tareekh
@@ -58,7 +66,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/settings/profile).data.reasons.hasAll(list);
     }
     function validFeedback(d) {
-      return d.keys().hasOnly(['customer_name','mobile','dob','anniversary','rating','reasons','message','staff_name','source','feedback_date','day','status','search'])
+      return d.keys().hasOnly(['customer_name','mobile','dob','anniversary','rating','reasons','message','staff_name','source','feedback_date','day','status','search','table'])
         && d.keys().hasAll(['customer_name','mobile','dob','anniversary','rating','reasons','message','staff_name','source','feedback_date','day','status','search'])
         && d.rating is int && d.rating >= 1 && d.rating <= 5
         && text(d.message, 2000) && d.message.size() > 0
@@ -68,6 +76,7 @@ service cloud.firestore {
         && dateText(d.dob) && dateText(d.anniversary)
         && d.status == 'New' && d.feedback_date == request.time && dayOk(d.day)
         && d.search is list && d.search.size() <= 60
+        && (!('table' in d) || (d.table is int && d.table >= 1 && d.table <= 200))
         && reasonsAllowed(d.reasons) && open();
     }
     // feedback tabhi banega jab usi batch mein dono stats bhi badlein

@@ -1,12 +1,16 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Admin panel</title><link rel="stylesheet" href="style.css"></head><body>
+<title>RestoFeed Admin</title><meta name="theme-color" content="#021E42"><link rel="icon" href="brand/icon-48.png"><link rel="apple-touch-icon" href="brand/icon-180.png"><link rel="manifest" href="owner.webmanifest"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="brand.css"></head><body>
+<div class="splash" aria-hidden="true"><img class="splash-r" src="brand/logo.png" alt=""><img class="splash-w" src="brand/wordmark.png" alt=""><p>Restaurant feedback, made smarter</p></div>
+<header class="top"><img class="top-word" src="brand/wordmark.png" alt="RestoFeed">
+  <div class="acc hide" id="acc"><button type="button" id="accBtn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg><span>Account</span></button>
+    <div class="acc-menu hide" id="accMenu"><b id="accName"></b><span id="accEmail"></span><button type="button" id="out">Log out</button></div></div></header>
 <form id="login" class="card login"><h1>Admin panel</h1><p class="muted">Admin login</p>
   <label for="email">Email</label><input id="email" type="email" required autocomplete="username">
   <label for="pass">Password</label><input id="pass" type="password" required autocomplete="current-password">
   <p class="err" id="loginErr" role="alert"></p><button class="full">Log in</button></form>
 <div id="app" class="shell hide">
-  <nav><b>Admin</b><button class="on" id="navList">Restaurants</button><button id="add">Add restaurant</button><button id="navStore">Storage</button><button id="out">Log out</button></nav>
+  <nav><b>Admin</b><button class="on" id="navList">Restaurants</button><button id="add">Add restaurant</button><button id="navStore">Storage</button></nav>
   <main class="main">
     <section id="listView"><h1>Restaurants</h1><div class="card scroll"><table><thead><tr><th>Restaurant</th><th>Owner</th><th>Phone</th><th>Plan</th><th>Ends</th><th>QR</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
     <form id="edit" class="card hide" style="max-width:600px">
@@ -34,6 +38,9 @@
       <label class="check"><input id="qrOn" type="checkbox">QR on</label>
       <label>QR stand designs for this restaurant (tick the ones to give)</label>
       <div id="standPick" style="display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px"></div>
+      <label>Extra features for this restaurant</label>
+      <label class="check"><input id="report" type="checkbox">Monthly report (PDF)</label>
+      <label class="check"><input id="tableQr" type="checkbox">Table number QR codes</label>
       <p class="err" id="msg" role="alert"></p>
       <div class="acts"><button id="save">Save</button><button type="button" class="alt" id="renew1">Renew 1 month</button><button type="button" class="alt" id="renew12">Renew 1 year</button></div>
     </form>

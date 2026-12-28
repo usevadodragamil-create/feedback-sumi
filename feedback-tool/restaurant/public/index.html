@@ -41,6 +41,7 @@
   <h1>We're sorry</h1><p>Thank you for sharing your experience. Our team will reach you soon.</p>
   <p><a class="quiet hide" id="quiet">Post a Google review</a></p>
 </section>
+<p style="text-align:center;font-size:.75rem;color:#8491a2;margin:18px 0 0">Powered by RestoFeed</p>
 </main>
 <script type="module">
 // ===== IS RESTAURANT KA FIREBASE WEB CONFIG (sirf yahi badalna hai) =====
@@ -60,6 +61,8 @@ import { DEFAULTS, esc, istDay, isOpen, searchKeys } from "./common.js";
 const link = new URLSearchParams(location.search);
 const HOME = link.get("p") && link.get("k") ? { projectId: link.get("p"), apiKey: link.get("k") } : CONFIG;
 let db = getFirestore(initializeApp(HOME));
+// table wala QR: link mein ?t=5
+const t = Number(link.get("t")), TABLE = Number.isInteger(t) && t > 0 && t <= 200 ? t : 0;
 const $ = id => document.getElementById(id);
 let cfg = DEFAULTS, rating = 0, saved = "";
 const picked = new Set();
@@ -149,7 +152,7 @@ $("form").onsubmit = async e => {
 };
 
 // feedback + month stats + lifetime stats: ek hi batch
-function save(message, name, mobile) {
+function save(message, name, mobile, table = TABLE) {
   const id = doc(collection(db, "feedback")).id, day = istDay(Date.now());
   const reasons = cfg.reasons.filter(r => picked.has(r)), datesShown = !$("dates").classList.contains("hide");
   const star = "s" + rating, one = () => ({ total: increment(1), [star]: increment(1) });
@@ -160,11 +163,12 @@ function save(message, name, mobile) {
     customer_name: name, mobile, rating, reasons, message,
     dob: datesShown ? $("dob").value : "", anniversary: datesShown ? $("anniv").value : "",
     staff_name: cfg.askStaff ? $("staff").value.trim() : "", source: cfg.askSource ? $("source").value : "",
-    feedback_date: serverTimestamp(), day, status: "New", search: searchKeys(name, mobile)
+    feedback_date: serverTimestamp(), day, status: "New", search: searchKeys(name, mobile), ...(table && { table })
   });
   batch.set(doc(db, "stats", "lifetime"), stats(), { merge: true });
   batch.set(doc(db, "stats", day.slice(0, 7)), { ...stats(), days: { [day.slice(8)]: one() } }, { merge: true });
-  return batch.commit();
+  // restaurant ke purane rules hon to table ke bina bhej do, feedback na ruke
+  return batch.commit().catch(x => { if (table && x.code === "permission-denied") return save(message, name, mobile, 0); throw x; });
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {}

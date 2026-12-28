@@ -1,0 +1,51 @@
+/* RestoFeed brand: sirf website jaisa header, account box, animation aur dashboard ke naye hisse. QR page isse use nahi karta. */
+:root{--brand:#021E42;--teal:#02B282;--mint:#D9FFF5;--ink:#14233d}
+body{background:#f6fbfa}
+nav button.on{background:var(--mint);color:#021E42}
+.chips button.on{background:#021E42}
+.bar i,.cols i{background:var(--teal)!important}
+.top{position:sticky;top:0;z-index:12;height:66px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 24px;background:#fff;border-bottom:1px solid #e7edf2}
+.top-word{height:36px;max-width:55vw;object-fit:contain}
+.acc{position:relative}
+#accBtn{display:flex;align-items:center;gap:8px;border-radius:999px;padding:9px 16px;font-size:.9rem}
+#accBtn svg{width:18px;height:18px}
+.acc-menu{position:absolute;right:0;top:calc(100% + 8px);width:260px;max-width:80vw;background:#fff;border:1px solid #e7edf2;border-radius:14px;box-shadow:0 18px 45px rgba(7,29,66,.16);padding:14px;display:flex;flex-direction:column;gap:4px}
+.acc-menu span{color:#68758b;font-size:.85rem;overflow-wrap:anywhere}
+.acc-menu button{margin-top:10px}
+.shell{min-height:calc(100vh - 66px)}
+nav{top:66px;height:calc(100vh - 66px)}
+@media(max-width:720px){.top{padding:0 12px}.top-word{height:28px}nav{top:66px;height:auto}#accBtn span{display:none}}
+
+/* loading animation: lagbhag 3 second, sirf CSS, isliye kabhi atak nahi sakta */
+.splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:linear-gradient(145deg,#fff,#effffb);animation:sp-away .4s ease 2.6s forwards}
+.splash-r{width:min(170px,40vw);opacity:0;transform:scale(.55);animation:sp-pop .7s cubic-bezier(.2,.9,.25,1.25) .1s forwards}
+.splash-w{width:min(400px,76vw);clip-path:inset(0 100% 0 0);animation:sp-word .9s cubic-bezier(.2,.75,.2,1) .8s forwards}
+.splash p{margin:0;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:#7d8a9d;text-align:center;padding:0 16px;opacity:0;animation:sp-fade .5s ease 1.7s forwards}
+@keyframes sp-pop{to{opacity:1;transform:scale(1)}}
+@keyframes sp-word{to{clip-path:inset(0 0 0 0)}}
+@keyframes sp-fade{to{opacity:1}}
+@keyframes sp-away{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.splash{display:none}}
+@media print{.splash,.top{display:none}}
+
+/* feedback card */
+.fbc{--tone:#00857A;--soft:#dbf7ee;--blob:#c9f2e6;position:relative;background:radial-gradient(circle at 100% 0,var(--blob) 0 90px,transparent 91px),#fff;border:1px solid #edf1f4;border-radius:18px;padding:20px;margin-bottom:16px;box-shadow:0 10px 30px rgba(7,29,66,.08)}
+.fbc.neg{--tone:#c9202f;--soft:#ffe3e6;--blob:#ffd9dd}
+.fbc-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ava{width:52px;height:52px;border-radius:50%;background:var(--soft);color:var(--tone);display:grid;place-items:center;font-weight:800;font-size:1.3rem;flex:none}
+.who b{display:block}.who small{color:#68758b}
+.fbc-meta{display:flex;gap:8px 16px;flex-wrap:wrap;color:#56647a;font-size:.85rem;flex:1;border-left:1px solid #e3e8ee;padding-left:14px;align-items:center}
+.score{background:var(--soft);color:var(--tone);border-radius:18px;padding:8px 18px;text-align:center;font-weight:700;font-size:.85rem;margin-left:auto}
+.score b{display:block;font-size:1.35rem;line-height:1.2}
+.fbc .quote{font-size:1.2rem;font-weight:700;margin:16px 0;color:#0d1b36}
+.fbc .quote::before{content:"\201C";color:var(--tone);font-size:2.2rem;line-height:0;vertical-align:-.35em;margin-right:10px}
+.fbc .info svg{width:42px;height:42px;padding:9px;border-radius:50%;background:var(--soft);color:var(--tone)}
+.fbc .tag{background:var(--soft);color:var(--tone);font-weight:600}
+.fbc button.plainbtn{color:var(--tone);font-weight:700}
+.fbc .fbc-foot{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.carousel{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.carousel>.fbc{flex:1;min-width:0;margin:0}
+.arrow{width:40px;height:40px;padding:0;border-radius:50%;background:#fff;color:#021E42;box-shadow:0 4px 14px rgba(7,29,66,.14);font-size:1.3rem;flex:none}
+.dots{display:flex;gap:8px;justify-content:center;margin:8px 0 16px}.dots i{width:10px;height:10px;border-radius:50%;background:#c3d3da}.dots i.on{background:var(--teal)}
+.dots i.on.neg{background:#c9202f}
+@media(max-width:560px){.fbc-meta{border-left:0;padding-left:0;order:3;flex-basis:100%}.arrow{width:30px;height:30px}.fbc{padding:14px}}

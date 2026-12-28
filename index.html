@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#021E42">
+<title>RestoFeed | QR feedback for restaurants</title>
+<link rel="icon" href="feedback-tool/main/public/brand/icon-48.png">
+<style>
+:root{
+  --navy:#071d42; --navy2:#102b53; --teal:#08b98d; --mint:#d9fff5;
+  --ink:#14233d; --muted:#68758b; --white:#fff; --line:#e7edf2;
+  --shadow:0 22px 60px rgba(7,29,66,.10);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fbfefd;color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+a{color:inherit;text-decoration:none}
+button{font:inherit}
+main{max-width:1180px;margin:auto;padding:0 26px}
+.hero{padding:78px 0 62px;display:grid;grid-template-columns:1.08fr .92fr;align-items:center;gap:54px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;color:#078d70;background:#e6fff7;border:1px solid #c9f5e8;border-radius:999px;padding:8px 13px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px #08b98d20}
+h1{font-size:clamp(38px,5vw,64px);line-height:1.06;letter-spacing:-.055em;color:var(--navy);margin:22px 0 18px}
+h1 span{color:var(--teal)}
+.lead{font-size:17px;line-height:1.75;color:var(--muted);max-width:570px;margin:0}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:29px}
+.primary,.secondary{padding:14px 20px;border-radius:12px;font-weight:800;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:.2s}
+.primary{background:var(--teal);color:#032d2a;box-shadow:0 10px 24px #08b98d2b}
+.primary:hover{transform:translateY(-2px);box-shadow:0 14px 28px #08b98d3d}
+.secondary{border:1px solid #dce6eb;background:#fff;color:var(--navy)}
+.secondary:hover{border-color:var(--teal);transform:translateY(-2px)}
+.hero-visual{position:relative;min-height:390px;display:flex;align-items:center;justify-content:center}
+.glow{position:absolute;width:330px;height:330px;border-radius:50%;background:radial-gradient(circle,#cffff1 0%,#eafff8 52%,transparent 72%);filter:blur(4px)}
+.logo-card{position:relative;width:min(340px,82%);aspect-ratio:1;background:linear-gradient(145deg,#e4fff8,#cffff2);border:1px solid #c7f8eb;border-radius:34%;display:grid;place-items:center;box-shadow:var(--shadow);transform:rotate(-3deg)}
+.logo-card img{width:76%;height:76%;object-fit:contain;transform:rotate(3deg);filter:drop-shadow(0 12px 12px #071d4210)}
+.float-chip{position:absolute;background:white;border:1px solid #e8f1ef;padding:12px 15px;border-radius:14px;box-shadow:0 12px 35px #071d4212;font-size:12px;font-weight:800;color:var(--navy)}
+.float-chip.one{top:48px;right:0}.float-chip.two{bottom:45px;left:0;color:#078d70}
+.section-head{text-align:center;max-width:650px;margin:0 auto 30px}
+.section-head h2{font-size:clamp(27px,3vw,38px);letter-spacing:-.04em;color:var(--navy);margin:0 0 10px}
+.section-head p{color:var(--muted);line-height:1.65;margin:0}
+.features{padding:32px 0 78px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:25px;box-shadow:0 10px 30px #071d4207}
+.card-icon{width:44px;height:44px;border-radius:14px;background:#e5fff7;color:#078d70;display:grid;place-items:center;margin-bottom:17px}
+.card-icon svg{width:22px;height:22px}
+.card h3{margin:0 0 8px;color:var(--navy);font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:14px;line-height:1.65}
+.demo{padding:60px 0 78px}
+.demo-panel{background:var(--navy);border-radius:28px;padding:38px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:30px;overflow:hidden;position:relative}
+.demo-panel:after{content:"";position:absolute;width:330px;height:330px;border:1px solid #ffffff12;border-radius:50%;right:-90px;top:-170px;box-shadow:0 0 0 35px #ffffff08,0 0 0 70px #ffffff05}
+.demo-copy{position:relative;z-index:1}
+.demo-copy h2{font-size:clamp(27px,3vw,38px);line-height:1.15;color:#fff;letter-spacing:-.04em;margin:0 0 13px}
+.demo-copy p{color:#c2cede;line-height:1.7;margin:0 0 20px;font-size:14px}
+.demo-copy .primary{background:var(--teal)}
+.video-box{aspect-ratio:16/9;border:1px solid #ffffff25;border-radius:18px;background:linear-gradient(135deg,#18365f,#0b2448);display:grid;place-items:center;position:relative;z-index:1;overflow:hidden}
+.play{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:var(--teal);color:var(--navy);box-shadow:0 0 0 12px #08b98d20}
+.play svg{width:23px;height:23px;margin-left:3px}
+.video-note{position:absolute;bottom:15px;left:17px;color:#d8e3ef;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+footer{background:#f0fbf8;border-top:1px solid #e2f2ed}
+.footer-inner{max-width:1180px;margin:auto;padding:25px 26px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.footer-brand{font-weight:900;color:var(--navy);letter-spacing:-.03em}
+.footer-links{display:flex;gap:18px;flex-wrap:wrap;color:#637287;font-size:13px}
+.footer-links a:hover{color:#078d70}
+.copyright{color:#8491a2;font-size:12px}
+@media(max-width:800px){
+ .hero{grid-template-columns:1fr;gap:18px;padding-top:55px;text-align:center}
+ .lead{margin:auto}.hero-actions{justify-content:center}.hero-visual{min-height:340px}
+ .cards{grid-template-columns:1fr 1fr}.demo-panel{grid-template-columns:1fr;padding:28px}
+ .float-chip.one{right:5%}.float-chip.two{left:5%}
+}
+@media(max-width:540px){
+ .login-btn{padding:10px 13px;font-size:13px;gap:7px}
+ main{padding:0 18px}.hero{padding:45px 0 35px}
+ h1{font-size:42px}.lead{font-size:15px}
+ .hero-visual{min-height:290px}.logo-card{width:270px;border-radius:31%}
+ .float-chip{font-size:10px;padding:10px 11px}
+ .features{padding-bottom:55px}.cards{grid-template-columns:1fr}
+ .card{padding:21px}.demo{padding:20px 0 55px}.demo-panel{padding:24px 20px}
+ .footer-inner{padding:22px 18px}.footer-links{gap:13px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition:none!important;scroll-behavior:auto!important}
+}
+</style>
+<link rel="stylesheet" href="feedback-tool/main/public/brand.css">
+<style>.top .login-btn{display:inline-flex;align-items:center;background:var(--navy);color:#fff;padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}.demo-panel .video-box iframe{width:100%;height:100%;border:0}</style>
+</head>
+<body>
+<div class="splash" aria-hidden="true"><img class="splash-r" src="feedback-tool/main/public/brand/logo.png" alt=""><img class="splash-w" src="feedback-tool/main/public/brand/wordmark.png" alt=""><p>Restaurant feedback, made smarter</p></div>
+<header class="top"><a href="#home"><img class="top-word" src="feedback-tool/main/public/brand/wordmark.png" alt="RestoFeed"></a>
+  <a class="login-btn" href="feedback-tool/main/public/admin.html">Account Login</a></header>
+<main id="home">
+  <section class="hero">
+    <div>
+      <div class="eyebrow"><span class="dot"></span> Built for restaurant teams</div>
+      <h1>Run your restaurant.<br><span>Feed your growth.</span></h1>
+      <p class="lead">RestoFeed collects guest feedback with a QR code, so you hear about a problem early and remember your regulars on their special days.</p>
+      <div class="hero-actions"><a class="primary" href="#how">How it works</a><a class="secondary" href="#demo">Watch product demo</a></div>
+    </div>
+    <div class="hero-visual"><div class="glow"></div><div class="logo-card"><img src="feedback-tool/main/public/brand/logo.png" alt="RestoFeed logo"></div>
+      <div class="float-chip one">QR feedback</div><div class="float-chip two">Made for hospitality</div></div>
+  </section>
+  <section class="features" id="how">
+    <div class="section-head"><h2>How it works</h2><p>Three simple steps from the table to your dashboard.</p></div>
+    <div class="cards">
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 20h-3M20 14v3"/></svg></div><h3>1. Scan</h3><p>The guest scans the QR code on the table with their phone camera. No app to install.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg></div><h3>2. Rate</h3><p>They choose stars, pick a reason and write a few words in under a minute.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16"/><path d="m7 15 4-4 3 2 5-6"/></svg></div><h3>3. Improve</h3><p>You see it on your dashboard at once and fix what needs fixing.</p></article>
+    </div>
+  </section>
+  <section class="features" id="features">
+    <div class="section-head"><h2>Everything inside RestoFeed</h2><p>One place for feedback, guests and follow-up.</p></div>
+    <div class="cards">
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></div><h3>Instant complaint alert</h3><p>A low rating shows an alert on the dashboard, with Call and WhatsApp buttons.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16"/><path d="m7 15 4-4 3 2 5-6"/></svg></div><h3>Weekly and monthly dashboard</h3><p>Average rating, reasons for rating and daily feedback at a glance.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6m2 9a5 5 0 0 1 3 6"/></svg></div><h3>Customer list</h3><p>Names, numbers, birthdays and anniversaries collected from feedback.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C9 2 5 6 12 7c7-1 3-5 0 0"/></svg></div><h3>Birthday and anniversary wishes</h3><p>See who is coming up in the next 7 days and send your offer on WhatsApp.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 20h-3M20 14v3"/></svg></div><h3>QR stand designs</h3><p>Ready 10 x 15 cm designs with your restaurant name, to download and print.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 5v14"/></svg></div><h3>Table-wise QR</h3><p>Know which table a complaint came from.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h6M9 16h6"/></svg></div><h3>Monthly PDF report</h3><p>The biggest complaint and the best thing of the month, in one click.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></div><h3>Google review link</h3><p>Guests can post their words as a Google review.</p></article>
+      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 5v14"/></svg></div><h3>Sheet and CSV records</h3><p>Keep a copy in Google Sheets or download a CSV file.</p></article>
+    </div>
+  </section>
+  <section class="demo" id="demo">
+    <div class="demo-panel">
+      <div class="demo-copy"><h2>See how RestoFeed works.</h2><p>Take a closer look at how it fits into your restaurant's day.</p><a class="primary" id="demoMail" href="#">Request a demo</a></div>
+      <div class="video-box" id="video"><span class="video-note">Product demo · Coming soon</span></div>
+    </div>
+  </section>
+</main>
+<footer><div class="footer-inner"><div><div class="footer-brand">RestoFeed</div><div class="copyright">© <span id="year"></span> RestoFeed. All rights reserved.</div></div><div class="footer-links" id="links"></div></div></footer>
+<script src="site-config.js"></script>
+<script>
+const S = window.SITE || {}, $ = id => document.getElementById(id);
+const link = (text, href) => { const a = document.createElement("a"); a.textContent = text; a.href = href; if (href.startsWith("http")) { a.target = "_blank"; a.rel = "noopener"; } $("links").append(a); };
+const web = v => /^https:\/\//.test(v || "");
+[["Instagram", S.instagram], ["Facebook", S.facebook], ["YouTube", S.youtube]].forEach(([n, v]) => { if (web(v)) link(n, v); });
+if (S.email) { link(S.email, "mailto:" + S.email); $("demoMail").href = "mailto:" + S.email + "?subject=Request%20a%20RestoFeed%20demo"; } else $("demoMail").remove();
+if (S.phone) link(S.phone, "tel:" + S.phone.replace(/[^\d+]/g, ""));
+const id = (S.demoVideo || "").match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/);
+if (id) $("video").innerHTML = `<iframe src="https://www.youtube.com/embed/${id[1]}" title="RestoFeed demo" allowfullscreen></iframe>`;
+$("year").textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

@@ -60,6 +60,16 @@ await t('public reads routing', ok(getDoc(doc(pub(),'settings/routing'))));
 await t('admin writes routing', ok(setDoc(doc(adm(),'settings/routing'),{config:{projectId:'x'}})));
 await t('owner cannot change routing', no(setDoc(doc(own(),'settings/routing'),{config:{}})));
 await t('public cannot change routing', no(setDoc(doc(pub(),'settings/routing'),{config:{}})));
+// table QR aur customers
+await t('feedback with table', ok(submit(pub(),{data:{table:5}})));
+await t('bad table rejected', no(submit(pub(),{data:{table:999}})));
+await t('text table rejected', no(submit(pub(),{data:{table:'5'}})));
+await t('owner writes customer', ok(setDoc(doc(own(),'customers/9876543210'),{name:'R',mobile:'9876543210'})));
+await t('owner lists customers', ok(getDocs(collection(own(),'customers'))));
+await t('owner writes sync marker', ok(setDoc(doc(own(),'meta/customers'),{since:1})));
+await t('public cannot read customers', no(getDoc(doc(pub(),'customers/9876543210'))));
+await t('public cannot write customers', no(setDoc(doc(pub(),'customers/9876543210'),{name:'x'})));
+await t('admin cannot read customers', no(getDocs(collection(adm(),'customers'))));
 // main (developer) project ke rules: storage list sirf admin
 const mainEnv = await initializeTestEnvironment({ projectId: 'demo-m', firestore: { rules: fs.readFileSync(new URL('../main/firestore.rules', import.meta.url),'utf8'), host: '127.0.0.1', port: 8080 } });
 await mainEnv.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(),'admins/boss'),{active:true}));

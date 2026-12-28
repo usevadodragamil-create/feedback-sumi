@@ -61,7 +61,7 @@ function fonts() {
   document.head.append(Object.assign(document.createElement("link"), { id: "standFonts", rel: "stylesheet", crossOrigin: "anonymous", href: FONTS }));
 }
 // shadow root: app ka style.css design ko na chhede
-function build(id, { name = "Restaurant Name", logo = "", qr = blank } = {}) {
+function build(id, { name = "Restaurant Name", logo = "", qr = blank, table = 0 } = {}) {
   fonts();
   const host = document.createElement("div");
   host.style.cssText = `all:initial;display:block;width:${W}px;height:${H}px`;
@@ -71,6 +71,12 @@ function build(id, { name = "Restaurant Name", logo = "", qr = blank } = {}) {
   node.querySelector("[data-qr]").src = qr;
   const img = node.querySelector("[data-logo]");
   if (img) { if (logo) { img.crossOrigin = "anonymous"; img.src = logo; } else img.remove(); }
+  // neeche chhota "Powered by RestoFeed" aur table number
+  if (getComputedStyle(node).position === "static" && !node.style.position) node.style.position = "relative";
+  const foot = document.createElement("div");
+  foot.style.cssText = "position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;z-index:5";
+  foot.innerHTML = `<span style="font:600 26px system-ui,sans-serif;color:#021E42;background:rgba(255,255,255,.92);border-radius:40px;padding:5px 22px;letter-spacing:0;text-shadow:none;white-space:nowrap">${table ? `<b style="font-size:34px">Table ${Number(table)}</b> &nbsp; ` : ""}Powered by RestoFeed</span>`;
+  node.append(foot);
   return { host, node };
 }
 export function thumb(id, width, info) {
@@ -92,9 +98,12 @@ export async function png(id, info) {
     node.getBoundingClientRect(); // layout, taaki font load shuru ho
     await document.fonts.ready;
     await Promise.all([...node.querySelectorAll("img")].map(i => i.decode().catch(() => { if (i.matches("[data-logo]")) i.remove(); })));
-    // lamba naam: design se bahar na jaye
-    const label = node.querySelector("[data-name]").parentElement;
-    for (let size = parseFloat(getComputedStyle(label).fontSize); node.scrollHeight > H && size > 24;) label.style.fontSize = (size -= 4) + "px";
+    // lamba naam: chhota karo, aur neeche "Powered by" ke liye jagah bachao
+    const label = node.querySelector("[data-name]").parentElement, foot = node.lastElementChild;
+    const low = () => Math.max(...[...node.querySelectorAll("*")].filter(e => !foot.contains(e) && e.textContent.trim() && !e.children.length)
+      .map(e => e.getBoundingClientRect().bottom - node.getBoundingClientRect().top));
+    const first = parseFloat(getComputedStyle(label).fontSize), long = (info.name || "").length > 28;
+    for (let size = first; size > 24 && ((long && size > first * .72) || node.scrollHeight > H || low() > H - 62);) label.style.fontSize = (size -= 3) + "px";
     return await htmlToImage.toPng(node, { width: W, height: H, pixelRatio: 1 });
   } finally { box.remove(); }
 }

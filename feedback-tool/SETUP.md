@@ -71,6 +71,14 @@ Nayi Sheet mein badalne ke baad ka hi feedback jata hai. Badalne se pehle dashbo
 - Kuch tick nahi kiya to pehle jaisa sirf simple QR dikhega.
 - Koi naya rules publish nahi karna.
 
+## C4. RestoFeed update
+- Website: repo ke root ki `index.html`. Email, phone, social aur demo video `site-config.js` mein badaliye (GitHub par pencil button, phir Commit).
+- **Har restaurant ke Firebase mein naye rules ek baar publish kijiye** (`restaurant/firestore.rules` poora copy karke Firestore > Rules > Publish). Iske bina Customers, Surprise aur table number kaam nahi karenge. Main Firebase ke rules nahi badle.
+- Admin Panel: restaurant edit karke "Monthly report" aur "Table number QR codes" ka tick lagaiye.
+- Restaurant Settings: birthday/anniversary message aur tables ki ginti.
+- Phone par icon: Android Chrome mein dashboard kholiye > 3 dot > Add to Home screen. iPhone Safari mein Share > Add to Home Screen.
+- WhatsApp offers bhejne se pehle (asli customer) QR form mein customer ki marzi wali line jodni hai.
+
 ## D. Firebase Storage (optional)
 OFF rahe to kuch nahi karna; chhota logo Firestore mein save hota hai. ON karna ho to:
 1. Project ko Blaze plan par le jayein aur Storage → Get started.

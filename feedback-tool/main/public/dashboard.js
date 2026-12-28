@@ -3,6 +3,8 @@ import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPe
 import { getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, orderBy, limit, startAfter, getCountFromServer, writeBatch, increment, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MAIN_CONFIG } from "./main-config.js";
 import { STANDS, thumb, png } from "./stands.js";
+import { account } from "./header.js";
+import * as extra from "./extra.js";
 import { DEFAULTS, esc, istDay, istStart, istEnd, licenseEnd, isOpen, cleanPlace, cleanList, searchTerm } from "./common.js";
 
 const $ = id => document.getElementById(id);
@@ -69,6 +71,9 @@ async function start(user, pass) {
   const [l, s] = await Promise.all([getDoc(doc(db, "license", "status")), getDoc(doc(db, "settings", "profile"))]);
   license = l.data(); cfg = { ...DEFAULTS, ...s.data() };
   $("login").classList.add("hide"); $("app").classList.remove("hide");
+  account(cfg.businessName, user.email);
+  extra.init({ src: () => src, db: () => db, cfg: () => cfg, sheet: () => sheet });
+  $("reportBox").classList.toggle("hide", !sheet?.report); $("rMonth").value = istDay(Date.now()).slice(0, 7);
   fillSettings(); brand(); plan(); drawQr();
   if (missing.length) $("plan").textContent += ` Some older data could not be loaded (${missing.join(", ")}). Please contact your provider.`;
   const lives = [];
@@ -113,14 +118,15 @@ function plan() {
 }
 function brand() {
   $("brandName").textContent = cfg.businessName;
-  document.documentElement.style.setProperty("--brand", cfg.color);
   $("navLogo").classList.toggle("hide", !cfg.logo); if (cfg.logo) $("navLogo").src = cfg.logo;
 }
 document.querySelector("nav").onclick = e => {
   const t = e.target.dataset.t; if (!t) return;
-  ["dash", "list", "qrTab", "settingsWrap"].forEach(i => $(i).classList.toggle("hide", i !== (t === "settings" ? "settingsWrap" : t)));
+  ["dash", "list", "custTab", "surpriseTab", "qrTab", "settingsWrap"].forEach(i => $(i).classList.toggle("hide", i !== (t === "settings" ? "settingsWrap" : t)));
   document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", b === e.target));
   if (t === "list" && !unsub) resetList();
+  if (t === "custTab") extra.showCustomers();
+  if (t === "surpriseTab") extra.showSurprise();
 };
 
 /* ---------- Google Sheet: sirf naya feedback bhejo ---------- */
@@ -222,9 +228,17 @@ function beep() {
     o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); });
 }
 function watchComplaints() {
-  src.forEach(s => watchSource(s.db));
+  src.forEach((s, i) => watchSource(s.db, i));
 }
-function watchSource(db) {
+const latest = [];
+let slide = 0;
+function watchSource(db, i) {
+  onSnapshot(query(collection(db, "feedback"), orderBy("feedback_date", "desc"), limit(5)), s => {
+    const first = !latest[i];
+    latest[i] = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }), _s: i }));
+    if (!first) extra.sync();
+    slide = 0; drawLatest();
+  }, x => console.warn(x));
   let newest = null;
   onSnapshot(query(collection(db, "feedback"), where("rating", "in", LOW), orderBy("feedback_date", "desc"), limit(5)), s => {
     const rows = s.docs.map(d => d.data()), time = r => r.feedback_date?.toMillis() || 0;
@@ -236,10 +250,34 @@ function watchSource(db) {
     $("alert").classList.remove("hide"); document.title = "New complaint"; beep(); dashboard();
   }, loadError);
 }
-const closeAlert = () => { $("alert").classList.add("hide"); document.title = "Feedback management"; };
+const closeAlert = () => { $("alert").classList.add("hide"); document.title = "RestoFeed"; };
 $("alertClose").onclick = closeAlert;
 $("alertView").onclick = () => { closeAlert(); ["q","fr","from","to"].forEach(i => $(i).value = "");
   document.querySelector("[data-t=list]").click(); document.querySelector("[data-c=action]").click(); };
+
+/* ---------- latest feedback carousel ---------- */
+const latestRows = () => unique(latest.flat().filter(Boolean).sort((a, b) => at(b) - at(a))).slice(0, 5);
+function drawLatest() {
+  const list = latestRows(), box = $("latest");
+  box.classList.toggle("hide", !list.length);
+  if (!list.length) return;
+  slide = (slide + list.length) % list.length;
+  const r = list[slide];
+  box.innerHTML = `<h2>Latest feedback</h2><div class="carousel"><button type="button" class="arrow" data-go="-1" aria-label="Previous">‹</button>${card(r, true)}<button type="button" class="arrow" data-go="1" aria-label="Next">›</button></div>
+    <div class="dots">${list.map((_, i) => `<i class="${i === slide ? "on " + (r.rating < 4 ? "neg" : "") : ""}"></i>`).join("")}</div>`;
+  visits(box, [r]);
+}
+$("latest").onclick = e => {
+  if (e.target.dataset.go) { slide += +e.target.dataset.go; return drawLatest(); }
+  if (e.target.dataset.a !== "more") return;
+  const more = e.target.closest("[data-id]").querySelector(".more"), show = more.classList.contains("hide");
+  more.classList.toggle("hide", !show); e.target.textContent = show ? "Close details" : "View details";
+};
+$("rBtn").onclick = async () => {
+  $("rBtn").disabled = true;
+  try { await extra.report($("rMonth").value || istDay(Date.now()).slice(0, 7)); } catch (x) { alert("Could not make the report: " + x.message); }
+  $("rBtn").disabled = false;
+};
 
 /* ---------- feedback list: 10 per page, cursor pagination ---------- */
 let chip = "", page = 0, cursors = [[]], unsub = null, rows = [], total = 0;
@@ -305,41 +343,53 @@ const apology = r => r.rating < 4 ? "?text=" + encodeURIComponent(`Hello ${r.cus
 const when = t => t.toDate().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 const ICON_SOURCE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10v4h3l9 4V6l-9 4H4zM8 14l1 6h3l-1-5M19 9v6"/></svg>`;
 const ICON_REASON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h4v9H3zM7 11l4-8c2 0 3 1 2.5 3L13 9h6c1.500 0 2.3 1 2 2.500l-1.500 7c-.3 1-1 1.500-2 1.500H7"/></svg>`;
-function card(r) {
-  const neg = r.rating < 4, more = open_.has(r.id), list = r.reasons || [];
+const masked = m => { const d = extra.digits(m); return d ? d.slice(0, 2) + "XXXXXX" + d.slice(-2) : m; };
+function card(r, latestOnly) {
+  const neg = r.rating < 4, more = !latestOnly && open_.has(r.id), list = r.reasons || [];
   const tags = a => a.map(x => `<span class="tag">${esc(x)}</span>`).join("");
-  return `<div class="fb ${neg ? "neg" : ""}" data-id="${esc(r.id)}">
-    <div class="fb-head"><span>${Number(r.rating)}★ • ${esc(r.customer_name || "Anonymous")}${r.mobile ? " • " + esc(r.mobile) : ""}</span>
-      <span><span class="badge ${r.status === "In progress" ? "prog" : esc(r.status)}">${esc(r.status)}</span>${when(r.feedback_date)}</span></div>
-    <div class="fb-body">
-      ${r.message ? `<p class="quote">${esc(r.message)}</p>` : ""}
-      <div class="fb-row">
-        <div class="info">${ICON_SOURCE}<div><small>How did you hear about us?</small>${esc(r.source || "–")}</div></div>
-        <div class="info">${ICON_REASON}<div><small>Reason for rating</small>${tags(list.slice(0, 2))}${list.length > 2 ? `<span class="tag">+ ${list.length - 2}</span>` : ""}${list.length ? "" : "–"}</div></div>
-        <button class="plainbtn" data-a="more">${more ? "Hide details" : "View details"}</button>
-      </div>
-      <div class="more ${more ? "" : "hide"}">
-        <p class="muted">${tags(list)}<br>Served by: ${esc(r.staff_name || "–")} · Date of birth: ${esc(r.dob || "–")} · Anniversary: ${esc(r.anniversary || "–")}</p>
-        <div class="row" style="margin:10px 0"><select data-f="status">${STATUSES.map(s => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select>
-        <input data-f="assignee" placeholder="Assigned to" maxlength="80" value="${esc(r.assignee)}"></div>
-        <textarea data-f="notes" rows="2" maxlength="2000" placeholder="Notes">${esc(r.notes)}</textarea>
-        <div class="acts"><button data-a="save">Save</button><button class="danger" data-a="del">Delete</button></div>
-      </div>
+  const time = r.feedback_date.toDate().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  return `<div class="fbc ${neg ? "neg" : ""}" data-id="${esc(r.id)}">
+    <div class="fbc-top"><span class="ava">${esc((r.customer_name || "A").trim().charAt(0).toUpperCase() || "A")}</span>
+      <div class="who"><b>${esc(r.customer_name || "Anonymous")}</b><small>${r.mobile ? esc(masked(r.mobile)) + " · " : ""}${time}</small></div>
+      <div class="fbc-meta"><span data-visit></span><span>${when(r.feedback_date)}</span>${r.table ? `<span>Table ${Number(r.table)}</span>` : ""}<span class="badge ${r.status === "In progress" ? "prog" : esc(r.status)}">${esc(r.status)}</span></div>
+      <div class="score"><b>${Number(r.rating)} ★</b>${neg ? "Negative" : "Positive"}</div></div>
+    ${r.message ? `<p class="quote">${esc(r.message)}</p>` : ""}
+    <div class="fb-row">
+      <div class="info">${ICON_SOURCE}<div><small>How did you hear about us?</small>${esc(r.source || "–")}</div></div>
+      <div class="info">${ICON_REASON}<div><small>Reason for rating</small>${tags(list.slice(0, 2))}${list.length > 2 ? `<span class="tag">+ ${list.length - 2}</span>` : ""}${list.length ? "" : "–"}</div></div>
+      <button class="plainbtn" data-a="more">${more ? "Close details" : "View details"}</button>
     </div>
-    <div class="fb-foot">${!neg ? `<button data-a="share">Share Online</button>` : `${r.mobile ? `<span class="contact hide"><a class="btn" href="tel:${esc(tel(r.mobile))}">Call</a> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa(r.mobile)}${esc(apology(r))}">WhatsApp</a></span><button data-a="action">Take Action</button>` : ""}`}</div>
+    <div class="more ${more ? "" : "hide"}">
+      <p class="muted">${tags(list)}<br>Mobile: ${esc(r.mobile || "–")} · Served by: ${esc(r.staff_name || "–")} · Date of birth: ${esc(r.dob || "–")} · Anniversary: ${esc(r.anniversary || "–")}</p>
+      ${latestOnly ? "" : `<div class="row" style="margin:10px 0"><select data-f="status">${STATUSES.map(s => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <input data-f="assignee" placeholder="Assigned to" maxlength="80" value="${esc(r.assignee)}"></div>
+      <textarea data-f="notes" rows="2" maxlength="2000" placeholder="Notes">${esc(r.notes)}</textarea>
+      <div class="acts"><button data-a="save">Save</button><button class="danger" data-a="del">Delete</button></div>`}
+    </div>
+    ${latestOnly ? "" : `<div class="fbc-foot">${!neg ? `<button data-a="share">Share Online</button>` : `${r.mobile ? `<span class="contact hide"><a class="btn" href="tel:${esc(tel(r.mobile))}">Call</a> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa(r.mobile)}${esc(apology(r))}">WhatsApp</a></span><button data-a="action">Take Action</button>` : ""}`}</div>`}
   </div>`;
+}
+// "2nd visit": customers list se, har dikhne wale card ke liye
+function visits(box, list) {
+  list.forEach(async r => {
+    if (!extra.digits(r.mobile)) return;
+    const n = await extra.visit(r.mobile, at(r)).catch(() => 0);
+    const el = box.querySelector(`[data-id="${CSS.escape(r.id)}"] [data-visit]`);
+    if (el && n) el.textContent = n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th") + " visit";
+  });
 }
 function render() {
   // keep unsaved notes on screen when the list refreshes
   const drafts = {}, contact = new Set();
   document.querySelectorAll("#items [data-id][data-dirty]").forEach(c => drafts[c.dataset.id] = [...c.querySelectorAll("[data-f]")].map(f => f.value));
   document.querySelectorAll("#items .contact:not(.hide)").forEach(c => contact.add(c.closest("[data-id]").dataset.id));
-  $("items").innerHTML = rows.map(card).join("") || `<div class="card">No feedback found.</div>`;
+  $("items").innerHTML = rows.map(r => card(r)).join("") || `<div class="card">No feedback found.</div>`;
   document.querySelectorAll("#items [data-id]").forEach(c => {
     const d = drafts[c.dataset.id];
     if (d) { c.dataset.dirty = 1; c.querySelectorAll("[data-f]").forEach((f, i) => f.value = d[i]); }
     if (contact.has(c.dataset.id)) c.querySelector(".contact")?.classList.remove("hide");
   });
+  visits($("items"), rows);
   pager();
 }
 $("chips").onclick = e => { if (e.target.dataset.c === undefined) return; chip = e.target.dataset.c;
@@ -353,7 +403,7 @@ $("items").onclick = async e => {
   const el = e.target.closest("[data-id]"), r = rows.find(x => x.id === el.dataset.id), ref = doc(src[r._s].db, "feedback", r.id);
   if (a === "more") {
     const show = !open_.has(r.id); show ? open_.add(r.id) : open_.delete(r.id);
-    el.querySelector(".more").classList.toggle("hide", !show); e.target.textContent = show ? "Hide details" : "View details"; return;
+    el.querySelector(".more").classList.toggle("hide", !show); e.target.textContent = show ? "Close details" : "View details"; return;
   }
   if (a === "action") return el.querySelector(".contact").classList.toggle("hide");
   if (a === "share") return share(r);
@@ -426,8 +476,8 @@ $("csv").onclick = async () => {
       after = s.docs.at(-1);
     }
     const data = unique(all).map(d => d.data()).sort((a, b) => at(b) - at(a));
-    const out = [["Date","Rating","Comment","Name","Mobile","Staff","Reasons","Source","DOB","Anniversary","Status","Assigned to","Notes"],
-      ...data.map(r => [when(r.feedback_date), r.rating, r.message, r.customer_name, r.mobile, r.staff_name, (r.reasons || []).join("; "), r.source, r.dob, r.anniversary, r.status, r.assignee, r.notes])];
+    const out = [["Date","Rating","Comment","Name","Mobile","Staff","Reasons","Source","DOB","Anniversary","Status","Assigned to","Notes","Table"],
+      ...data.map(r => [when(r.feedback_date), r.rating, r.message, r.customer_name, r.mobile, r.staff_name, (r.reasons || []).join("; "), r.source, r.dob, r.anniversary, r.status, r.assignee, r.notes, r.table])];
     const blob = new Blob(["\ufeff" + out.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "feedback.csv" }).click();
   } catch (x) { alert("Could not export: " + x.message); }
@@ -440,6 +490,8 @@ function fillSettings() {
   $("sAsp").value = cfg.reasons.join("\n"); $("sStaff").checked = cfg.askStaff; $("sAskSource").checked = cfg.askSource;
   $("sSources").value = cfg.sources.join("\n"); $("sQrUrl").value = cfg.qrUrl; $("sStorage").checked = cfg.useStorage;
   $("sLogo").value = ""; $("sNoLogo").checked = false;
+  $("sBday").value = cfg.birthdayMsg || extra.MESSAGES.birthday; $("sAnniv").value = cfg.anniversaryMsg || extra.MESSAGES.anniversary;
+  $("sTables").value = cfg.tables || ""; $("tablesRow").classList.toggle("hide", !sheet?.tableQr);
 }
 // logo chhota karke (max 240px)
 async function shrink(file) {
@@ -466,7 +518,8 @@ $("settings").onsubmit = async e => {
     if ($("sNoLogo").checked) logo = ""; else if (file) logo = await saveLogo(file, useStorage);
     const data = { businessName: $("sName").value.trim(), color: $("sColor").value, placeId: cleanPlace($("sPlace").value), logo,
       reasons: cleanList($("sAsp").value, 8), askStaff: $("sStaff").checked, askSource: $("sAskSource").checked,
-      sources: cleanList($("sSources").value, 12), qrUrl: $("sQrUrl").value.trim(), useStorage };
+      sources: cleanList($("sSources").value, 12), qrUrl: $("sQrUrl").value.trim(), useStorage,
+      birthdayMsg: $("sBday").value.trim(), anniversaryMsg: $("sAnniv").value.trim(), tables: Math.min(200, Math.max(0, parseInt($("sTables").value, 10) || 0)) };
     await setDoc(doc(db, "settings", "profile"), data, { merge: true });
     cfg = { ...cfg, ...data }; fillSettings(); brand(); drawQr();
     $("saveMsg").textContent = "Saved.";
@@ -474,19 +527,40 @@ $("settings").onsubmit = async e => {
 };
 
 /* ---------- QR ---------- */
-const qrUrl = () => cfg.qrUrl || (sheet?.slug ? new URL(`../../../${sheet.slug}/`, location.href).href : `https://${config.projectId}.web.app/`);
+const baseUrl = () => cfg.qrUrl || (sheet?.slug ? new URL(`../../../${sheet.slug}/`, location.href).href : `https://${config.projectId}.web.app/`);
+// table wale QR mein link ke saath ?t=5
+function qrUrl(table = +$("tableSel").value || 0) {
+  if (!table) return baseUrl();
+  const u = new URL(baseUrl()); u.searchParams.set("t", table); return u.href;
+}
+const qrTitle = () => cfg.businessName + (+$("tableSel").value ? " - Table " + $("tableSel").value : "");
+function fillTables() {
+  const n = sheet?.tableQr ? cfg.tables || 0 : 0, now = +$("tableSel").value || 0;
+  $("tableBox").classList.toggle("hide", !n);
+  $("tableSel").innerHTML = `<option value="">Common QR (no table)</option>` + [...Array(n)].map((_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join("");
+  if (now <= n) $("tableSel").value = now || "";
+}
 function drawQr() {
+  fillTables(); paintQr();
+}
+$("tableSel").onchange = () => paintQr();
+$("printTables").onclick = () => {
+  const w = window.open(""); if (!w) return alert("Allow pop-ups to print.");
+  const pages = [...Array(cfg.tables || 0)].map((_, i) => `<div style="page-break-after:always;text-align:center;font-family:sans-serif"><h1>${esc(cfg.businessName)}</h1><h2>Table ${i + 1}</h2><img src="${bigQr(i + 1)}" style="width:80mm"><p>Scan to share your feedback</p><small>Powered by RestoFeed</small></div>`).join("");
+  w.document.write(`<body>${pages}</body>`); w.document.close(); setTimeout(() => w.print(), 400);
+};
+function paintQr() {
   $("qrNote").textContent = isOpen(license) ? "Customers scan this code to share feedback." : "The form is closed right now, so scanning this code will not accept feedback.";
-  $("qrList").innerHTML = `<div class="card" style="text-align:center"><h2>${esc(cfg.businessName)}</h2><div class="qr"></div><p class="muted" style="word-break:break-all">${esc(qrUrl())}</p>
+  $("qrList").innerHTML = `<div class="card" style="text-align:center"><h2>${esc(qrTitle())}</h2><div class="qr"></div><p class="muted" style="word-break:break-all">${esc(qrUrl())}</p>
     <div class="row"><button data-a="dl">Download</button><button class="alt" data-a="print">Print</button></div></div>`;
   new QRCode($("qrList").querySelector(".qr"), { text: qrUrl(), width: 240, height: 240 });
   drawStands();
 }
 /* ---------- QR stands: sirf wahi design jo admin ne is restaurant ko diye ---------- */
 // print ke liye bada QR, safed border ke saath
-function bigQr() {
+function bigQr(table) {
   const box = document.createElement("div");
-  new QRCode(box, { text: qrUrl(), width: 960, height: 960 });
+  new QRCode(box, { text: qrUrl(table), width: 960, height: 960 });
   const c = document.createElement("canvas"); c.width = c.height = 1040;
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 1040, 1040); x.drawImage(box.querySelector("canvas"), 40, 40, 960, 960);
   return c.toDataURL();
@@ -495,7 +569,7 @@ function drawStands() {
   const mine = STANDS.filter(s => sheet?.stands?.includes(s.id));
   $("standList").replaceChildren();
   if (!mine.length) return;
-  const info = { name: cfg.businessName, logo: cfg.logo, qr: bigQr() };
+  const info = { name: cfg.businessName, logo: cfg.logo, qr: bigQr(), table: +$("tableSel").value || 0 };
   for (const s of mine) {
     const card = document.createElement("div");
     card.className = "card"; card.style.textAlign = "center"; card.dataset.stand = s.id;
@@ -511,8 +585,8 @@ $("standList").onclick = async e => {
   if (action === "print" && !w) return alert("Allow pop-ups to print.");
   e.target.disabled = true;
   try {
-    const img = await png(id, { name: cfg.businessName, logo: cfg.logo, qr: bigQr() });
-    if (action === "dl") Object.assign(document.createElement("a"), { href: img, download: `qr-stand-${id}-10x15cm.png` }).click();
+    const img = await png(id, { name: cfg.businessName, logo: cfg.logo, qr: bigQr(), table: +$("tableSel").value || 0 });
+    if (action === "dl") Object.assign(document.createElement("a"), { href: img, download: `qr-stand-${id}${+$("tableSel").value ? "-table-" + $("tableSel").value : ""}-10x15cm.png` }).click();
     else { w.document.write(`<style>@page{size:100mm 150mm;margin:0}body{margin:0}img{width:100mm;height:150mm;display:block}</style><img src="${img}" onload="print()">`); w.document.close(); }
   } catch (x) { w?.close(); alert("Could not make the design: " + (x.message || "please try again.")); }
   e.target.disabled = false;
@@ -521,6 +595,6 @@ $("qrList").onclick = e => { const a = e.target.dataset.a; if (!a) return;
   const c = document.createElement("canvas"); c.width = c.height = 280;
   const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 280, 280); x.drawImage($("qrList").querySelector("canvas"), 20, 20, 240, 240);
   const img = c.toDataURL();
-  if (a === "dl") return Object.assign(document.createElement("a"), { href: img, download: "qr-" + cfg.businessName.replace(/[^\p{L}\p{N}]+/gu, "-") + ".png" }).click();
+  if (a === "dl") return Object.assign(document.createElement("a"), { href: img, download: "qr-" + qrTitle().replace(/[^\p{L}\p{N}]+/gu, "-") + ".png" }).click();
   const w = window.open(""); if (!w) return alert("Allow pop-ups to print.");
-  w.document.write(`<body style="text-align:center;font-family:sans-serif"><h1>${esc(cfg.businessName)}</h1><h2>Scan to share your feedback</h2><img src="${img}" onload="print()"></body>`); w.document.close(); };
+  w.document.write(`<body style="text-align:center;font-family:sans-serif"><h1>${esc(qrTitle())}</h1><h2>Scan to share your feedback</h2><img src="${img}" onload="print()"><p>Powered by RestoFeed</p></body>`); w.document.close(); };

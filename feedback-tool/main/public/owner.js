@@ -3,6 +3,7 @@ import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, si
 import { getFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MAIN_CONFIG } from "./main-config.js";
 import { STANDS, thumb } from "./stands.js";
+import { account } from "./header.js";
 import { DEFAULTS, esc, istDay, istStart, istEnd, licenseEnd, cleanPlace } from "./common.js";
 
 const $ = id => document.getElementById(id);
@@ -18,7 +19,7 @@ $("login").onsubmit = async e => {
     const { user } = await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value);
     if (!(await getDoc(doc(db, "admins", user.uid))).exists()) { await signOut(auth); return $("loginErr").textContent = "Not an admin. Add this ID under admins: " + user.uid; }
     adminEmail = user.email; adminPass = $("pass").value;
-    $("login").classList.add("hide"); $("app").classList.remove("hide"); await refresh();
+    $("login").classList.add("hide"); $("app").classList.remove("hide"); account("App owner", user.email); await refresh();
   } catch (x) { console.warn(x); $("loginErr").textContent = "Could not log in: " + x.message; }
 };
 $("out").onclick = () => location.reload();
@@ -82,6 +83,7 @@ function open(id) {
   $("expiryDate").value = r ? dayOf(r.expiryDate) : istDay(Date.now() + 365 * 86400000);
   $("testEndDate").value = r ? dayOf(r.testEndDate) : "";
   $("active").checked = r ? r.active : true; $("testMode").checked = !!r?.testMode; $("qrOn").checked = r ? r.qrOn : true;
+  $("report").checked = !!r?.report; $("tableQr").checked = !!r?.tableQr;
   $("renew1").classList.toggle("hide", !id); $("renew12").classList.toggle("hide", !id);
   view(true);
   if (r?.slug) showStub(r);
@@ -98,7 +100,7 @@ function drawStandPick(chosen) {
 function showStub(r) {
   const c = r.webConfig;
   $("stubText").value = `<!doctype html><meta charset="utf-8">
-<script>location.replace("../feedback-tool/restaurant/public/index.html?p=${encodeURIComponent(c.projectId)}&k=${encodeURIComponent(c.apiKey)}")</scr` + `ipt>`;
+<script>location.replace("../feedback-tool/restaurant/public/index.html?p=${encodeURIComponent(c.projectId)}&k=${encodeURIComponent(c.apiKey)}" + location.search.replace("?", "&"))</scr` + `ipt>`;
   $("stubHelp").textContent = `On GitHub: Add file > Create new file, name it ${r.slug}/index.html, paste this text, then Commit. Needed once per restaurant.`;
   $("stubBox").classList.remove("hide");
 }
@@ -216,7 +218,7 @@ async function save(action) {
     step = "Firebase " + webConfig.projectId;
     const first = open[webConfig.projectId].db;
     // link aur key sirf owner padh sakta hai (public settings mein nahi)
-    await setDoc(doc(first, "settings", "private"), { sheetUrl, sheetKey, since, slug, write, read: reads, stands: picked("stand") });
+    await setDoc(doc(first, "settings", "private"), { sheetUrl, sheetKey, since, slug, write, read: reads, stands: picked("stand"), report: $("report").checked, tableQr: $("tableQr").checked });
     // purana setup (sirf ek project) purane rules par bhi save ho jaye
     if (!same(write, webConfig) || old?.write) await setDoc(doc(first, "settings", "routing"), { config: write });
     // 4. baaki projects mein naya feedback band
@@ -240,7 +242,7 @@ async function save(action) {
     step = "main record";
     const record = { name: record0(), owner: $("owner").value.trim(), phone: $("phone").value.trim(), email, webConfig,
       sheetId: $("sheetId").value.trim(), placeId, sheetUrl: formUrl, sheetKey: formKey, startDate: stamp($("startDate").value, false), ...license,
-      stands: picked("stand"), slug, readIds, writeId, sheetSel, write, sheet: sheetUrl, since,
+      stands: picked("stand"), report: $("report").checked, tableQr: $("tableQr").checked, slug, readIds, writeId, sheetSel, write, sheet: sheetUrl, since,
       history: uniq([webConfig, ...(old?.history || []), ...reads]), projects: [...new Set([...done, ...selected.map(c => c.projectId)])] };
     const batch = writeBatch(db);
     batch.set(doc(db, "restaurants", id), record);

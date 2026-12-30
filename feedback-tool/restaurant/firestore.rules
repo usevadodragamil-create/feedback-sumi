@@ -36,6 +36,38 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Owner PIN (hash): admin set kare, owner badal sake
+    match /settings/pin {
+      allow get, write: if isOwner() || isAdmin();
+    }
+    // kaun se offer bana sakte hain: sirf admin tay karta hai
+    match /settings/offerAccess {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+    function offerAllowed(type) {
+      return type in get(/databases/$(database)/documents/settings/offerAccess).data.types;
+    }
+    // offer: customer link se ek offer padh sake, list sirf owner
+    match /offers/{id} {
+      allow get: if true;
+      allow list: if isOwner();
+      allow create, update: if isOwner() && offerAllowed(request.resource.data.type)
+        && request.resource.data.photo.size() <= 400000;
+      // ijazat hatne ke baad bhi offer hata sakein
+      allow update: if isOwner() && request.resource.data.deleted == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted','updated']);
+    }
+    // har customer ka code: jise code pata ho wahi padh sake, ek hi baar use
+    match /coupons/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isOwner() && request.resource.data.keys().hasOnly(['offer','name','used'])
+        && request.resource.data.used == false;
+      allow update: if isOwner() && resource.data.used == false && request.resource.data.used == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedAt']);
+    }
+
     // customers ki list aur uski jaankari: sirf restaurant owner
     match /customers/{mobile} {
       allow read, write: if isOwner();
@@ -89,9 +121,10 @@ service cloud.firestore {
       allow create: if validFeedback(request.resource.data)
         && countedIn('lifetime', id) && countedIn(request.resource.data.day[0:7], id);
       allow update: if isOwner()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','assignee','notes'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','assignee','notes','changed'])
+        && (!('changed' in request.resource.data) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['changed']) || request.resource.data.changed == request.time)
         && request.resource.data.status in ['New','In progress','Resolved'];
-      allow delete: if isOwner();
+      allow delete: if false; // feedback kabhi delete nahi hota
     }
 
     // ---------- stats: public sirf ek naye feedback ke liye theek +1 kar sakta hai ----------

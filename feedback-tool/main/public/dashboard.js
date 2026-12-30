@@ -1,10 +1,15 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, inMemoryPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, orderBy, limit, startAfter, getCountFromServer, writeBatch, increment, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, inMemoryPersistence, initializeAuth, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, orderBy, limit, startAfter, getCountFromServer, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { MAIN_CONFIG } from "./main-config.js";
 import { STANDS, thumb, png } from "./stands.js";
 import { account } from "./header.js";
 import * as extra from "./extra.js";
+import * as offers from "./offers.js";
+import * as feed from "./feed.js";
+import { openCache, clearCache } from "./cache.js";
+import { initPin, askPin, changePin } from "./pin.js";
+import { validPin } from "./pinhash.js";
 import { DEFAULTS, esc, istDay, istStart, istEnd, licenseEnd, isOpen, cleanPlace, cleanList, searchTerm } from "./common.js";
 
 const $ = id => document.getElementById(id);
@@ -20,9 +25,14 @@ const store = {
   del: k => { try { localStorage.removeItem(k); } catch {} }
 };
 const cached = email => { try { return JSON.parse(store.get("rcfg:" + email.toLowerCase())); } catch { return null; } };
+const persistence = () => store.get("rkeep") === "1" ? browserLocalPersistence : browserSessionPersistence;
+const apps = new Map();
 function openApp(c) {
-  const app = getApps().find(a => a.name === c.projectId) || initializeApp(c, c.projectId);
-  return { app, auth: getAuth(app), db: getFirestore(app) };
+  if (!apps.has(c.projectId)) {
+    const app = initializeApp(c, c.projectId);
+    apps.set(c.projectId, { app, auth: initializeAuth(app, { persistence: persistence() }), db: getFirestore(app) });
+  }
+  return apps.get(c.projectId);
 }
 function connect(c) {
   config = c; home = openApp(c);
@@ -42,22 +52,25 @@ async function fetchConfig(email, pass) {
 $("login").onsubmit = async e => {
   e.preventDefault(); $("loginErr").textContent = ""; $("loginBtn").disabled = true;
   const email = $("email").value.trim(), pass = $("pass").value;
+  clearCache(); store.set("rkeep", $("keep").checked ? "1" : "0");
+  const signIn = async () => { await setPersistence(auth, persistence()); return (await signInWithEmailAndPassword(auth, email, pass)).user; };
   try {
     let user, c = cached(email);
-    if (c) try { connect(c); user = (await signInWithEmailAndPassword(auth, email, pass)).user; } catch { store.del("rcfg:" + email.toLowerCase()); }
-    if (!user) { c = await fetchConfig(email, pass); connect(c); user = (await signInWithEmailAndPassword(auth, email, pass)).user; }
+    if (c) try { connect(c); user = await signIn(); } catch { store.del("rcfg:" + email.toLowerCase()); }
+    if (!user) { c = await fetchConfig(email, pass); connect(c); user = await signIn(); }
     store.set("rcfg:" + email.toLowerCase(), JSON.stringify(c)); store.set("rlast", email);
     await start(user, pass);
   } catch (x) { console.warn(x); $("loginErr").textContent = x.message?.startsWith("No ") ? x.message : "Wrong email or password."; }
   $("loginBtn").disabled = false;
 };
-$("out").onclick = async () => { await Promise.all([home, ...src].map(s => signOut(s.auth).catch(() => {}))); store.del("rlast"); location.reload(); };
+$("out").onclick = async () => { await Promise.all([home, ...src].map(s => signOut(s.auth).catch(() => {}))); store.del("rlast"); clearCache(); location.reload(); };
 
 const last = store.get("rlast"), lastCfg = last && cached(last);
+const askLogin = () => { clearCache(); $("keep").checked = store.get("rkeep") === "1"; $("login").classList.remove("hide"); };
 if (lastCfg) {
   connect(lastCfg);
-  const un = onAuthStateChanged(auth, u => { un(); u ? start(u) : $("login").classList.remove("hide"); });
-} else $("login").classList.remove("hide");
+  const un = onAuthStateChanged(auth, u => { un(); u ? start(u) : askLogin(); });
+} else askLogin();
 
 async function start(user, pass) {
   ({ app, auth, db } = home);
@@ -72,17 +85,21 @@ async function start(user, pass) {
   license = l.data(); cfg = { ...DEFAULTS, ...s.data() };
   $("login").classList.add("hide"); $("app").classList.remove("hide");
   account(cfg.businessName, user.email);
-  extra.init({ src: () => src, db: () => db, cfg: () => cfg, sheet: () => sheet });
+  openCache(store.get("rkeep") === "1", user.uid + ":" + config.projectId);
+  initPin(home.db);
+  const context = { src: () => src, db: () => db, cfg: () => cfg, sheet: () => sheet, config: () => sheet?.write || config };
+  offers.init(context); extra.init(context);
   $("reportBox").classList.toggle("hide", !sheet?.report); $("rMonth").value = istDay(Date.now()).slice(0, 7);
   fillSettings(); brand(); plan(); drawQr();
   if (missing.length) $("plan").textContent += ` Some older data could not be loaded (${missing.join(", ")}). Please contact your provider.`;
+  try { await feed.init(src, newFeedback); drawLatest(); } catch (x) { loadError(x); }
   const lives = [];
   src.forEach((s, i) => onSnapshot(doc(s.db, "stats", "lifetime"), snap => {
     lives[i] = snap.data() || {};
     if (lives.filter(Boolean).length < src.length) return;
-    life = lives.reduce(add, {}); months = {}; dashboard(); syncSheet();
+    life = lives.reduce(add, {}); months = {}; openCount = null; dashboard(); syncSheet();
+    if (listReady && plain(filters())) { total = life.total || 0; pager(); }
   }, loadError));
-  watchComplaints();
 }
 // har read project mein usi email/password se login; reload par saved session chalta hai
 async function connectSources(email, pass) {
@@ -93,7 +110,7 @@ async function connectSources(email, pass) {
     if (s !== home) {
       let ok = false;
       try {
-        if (pass) await signInWithEmailAndPassword(s.auth, email, pass); else await s.auth.authStateReady();
+        if (pass) { await setPersistence(s.auth, persistence()); await signInWithEmailAndPassword(s.auth, email, pass); } else await s.auth.authStateReady();
         ok = !!s.auth.currentUser;
       } catch (x) { console.warn(x); }
       if (!ok && !pass) { // storage badal gaya hai, password dobara chahiye
@@ -122,9 +139,10 @@ function brand() {
 }
 document.querySelector("nav").onclick = e => {
   const t = e.target.dataset.t; if (!t) return;
-  ["dash", "list", "custTab", "surpriseTab", "qrTab", "settingsWrap"].forEach(i => $(i).classList.toggle("hide", i !== (t === "settings" ? "settingsWrap" : t)));
+  ["dash", "list", "custTab", "surpriseTab", "offerTab", "qrTab", "settingsWrap"].forEach(i => $(i).classList.toggle("hide", i !== (t === "settings" ? "settingsWrap" : t)));
   document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", b === e.target));
-  if (t === "list" && !unsub) resetList();
+  if (t === "list" && !listReady) resetList();
+  if (t === "offerTab") offers.show();
   if (t === "custTab") extra.showCustomers();
   if (t === "surpriseTab") extra.showSurprise();
 };
@@ -165,7 +183,7 @@ async function syncSheet() {
 }
 
 /* ---------- dashboard: sirf stats documents ---------- */
-let life = {}, months = {}, period = "week", run = 0;
+let life = {}, months = {}, period = "week", run = 0, openCount = null;
 // kai projects ke stats jodna (numbers judte hain)
 function add(a, b) {
   for (const [k, v] of Object.entries(b || {}))
@@ -186,7 +204,7 @@ async function dashboard() {
   const last7 = [...Array(7)].map((_, i) => istDay(Date.now() - (6 - i) * 86400000));
   let days = last7, data, reasons = null, open = "–";
   try {
-    open = await count([where("status", "in", ["New", "In progress"]), where("rating", "in", LOW)]);
+    open = openCount ??= await count([where("status", "in", ["New", "In progress"]), where("rating", "in", LOW)]);
     if (period === "month") {
       const id = $("month").value || today.slice(0, 7), m = await month(id);
       const [y, mo] = id.split("-").map(Number);
@@ -227,36 +245,27 @@ function beep() {
   [0, .25].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = .15;
     o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .15); });
 }
-function watchComplaints() {
-  src.forEach((s, i) => watchSource(s.db, i));
-}
-const latest = [];
-let slide = 0;
-function watchSource(db, i) {
-  onSnapshot(query(collection(db, "feedback"), orderBy("feedback_date", "desc"), limit(5)), s => {
-    const first = !latest[i];
-    latest[i] = s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }), _s: i }));
-    if (!first) extra.sync();
-    slide = 0; drawLatest();
-  }, x => console.warn(x));
-  let newest = null;
-  onSnapshot(query(collection(db, "feedback"), where("rating", "in", LOW), orderBy("feedback_date", "desc"), limit(5)), s => {
-    const rows = s.docs.map(d => d.data()), time = r => r.feedback_date?.toMillis() || 0;
-    const fresh = newest === null ? [] : rows.filter(r => time(r) > newest);
-    newest = Math.max(newest || 0, ...rows.map(time));
-    if (!fresh.length) return;
-    const r = fresh[0];
-    $("alertText").textContent = `${r.rating}★ from ${r.customer_name || "a guest"}: ${r.message.slice(0, 120)}` + (fresh.length > 1 ? ` (+${fresh.length - 1} more)` : "");
+// sirf naya aaya feedback (feed.js sunta hai)
+function newFeedback(fresh) {
+  if (!fresh.length) return;
+  memo.clear(); openCount = null; months = {};
+  extra.sync(); slide = 0; drawLatest();
+  const bad = fresh.filter(r => r.rating < 4).sort((a, b) => at(b) - at(a));
+  if (bad.length) {
+    const r = bad[0];
+    $("alertText").textContent = `${r.rating}★ from ${r.customer_name || "a guest"}: ${r.message.slice(0, 120)}` + (bad.length > 1 ? ` (+${bad.length - 1} more)` : "");
     $("alert").classList.remove("hide"); document.title = "New complaint"; beep(); dashboard();
-  }, loadError);
+  }
+  if (listReady && !page) { cursors = [[]]; load(); } // bina likha hua note mitaye
 }
+let slide = 0;
 const closeAlert = () => { $("alert").classList.add("hide"); document.title = "RestoFeed"; };
 $("alertClose").onclick = closeAlert;
 $("alertView").onclick = () => { closeAlert(); ["q","fr","from","to"].forEach(i => $(i).value = "");
   document.querySelector("[data-t=list]").click(); document.querySelector("[data-c=action]").click(); };
 
 /* ---------- latest feedback carousel ---------- */
-const latestRows = () => unique(latest.flat().filter(Boolean).sort((a, b) => at(b) - at(a))).slice(0, 5);
+const latestRows = () => feed.latest(5);
 function drawLatest() {
   const list = latestRows(), box = $("latest");
   box.classList.toggle("hide", !list.length);
@@ -280,7 +289,8 @@ $("rBtn").onclick = async () => {
 };
 
 /* ---------- feedback list: 10 per page, cursor pagination ---------- */
-let chip = "", page = 0, cursors = [[]], unsub = null, rows = [], total = 0;
+let chip = "", page = 0, cursors = [[]], listReady = false, rows = [], total = 0, turn = 0;
+const memo = new Map(); // dekhe hue pages: dobara Firebase se nahi
 const open_ = new Set();
 // null = in filters se koi result ho hi nahi sakta
 function filters() {
@@ -300,41 +310,51 @@ function filters() {
 }
 const listQuery = (db, c, after, n) => query(collection(db, "feedback"), ...c, orderBy("feedback_date", "desc"), ...(after ? [startAfter(after)] : []), limit(n));
 const count = async c => (await Promise.all(src.map(s => getCountFromServer(query(collection(s.db, "feedback"), ...c))))).reduce((a, x) => a + x.data().count, 0);
+const filterKey = () => JSON.stringify([chip, $("fr").value, $("q").value.trim(), $("from").value, $("to").value]);
+const plain = c => c && !c.length;
 async function resetList() {
-  page = 0; cursors = [[]]; total = 0; open_.clear(); $("items").innerHTML = "";
-  load();
+  page = 0; cursors = [[]]; total = 0; listReady = true; open_.clear(); $("items").innerHTML = "";
+  await load();
   const c = filters(); if (!c) return;
-  try { total = await count(c); pager(); } catch (x) { console.warn(x); }
+  const key = filterKey();
+  try {
+    // bina filter: stats se ginti (koi extra read nahi)
+    total = plain(c) ? life.total || 0 : memo.has("n" + key) ? memo.get("n" + key) : await count(c);
+    memo.set("n" + key, total); pager();
+  } catch (x) { console.warn(x); }
 }
 let hasNext = false;
 function pager() {
   $("pageNo").textContent = `Page ${page + 1}` + (total ? ` of ${Math.max(page + 1, Math.ceil(total / PAGE))}` : "");
   $("prev").disabled = !page; $("next").disabled = !hasNext;
 }
-function load() {
-  unsub?.(); unsub = null;
-  const c = filters();
-  if (!c) { rows = []; hasNext = false; render(); return; }
-  // har project se 1 extra document, phir date se milakar 10; cursor har project ka alag
-  const lists = [], here = cursors[page];
-  const stops = src.map((s, i) => onSnapshot(listQuery(s.db, c, here[i], PAGE + 1), snap => {
-    lists[i] = snap.docs;
-    if (lists.filter(Boolean).length < src.length) return;
-    const groups = new Map();
-    lists.flatMap((docs, n) => docs.map(d => ({ d, n, r: { id: d.id, ...d.data({ serverTimestamps: "estimate" }), _s: n } })))
-      .sort((a, b) => at(b.r) - at(a.r))
-      .forEach(x => groups.has(x.r.id) ? groups.get(x.r.id).push(x) : groups.set(x.r.id, [x]));
-    const all = [...groups.values()], shown = all.slice(0, PAGE), next = [...here];
-    shown.flat().forEach(x => next[x.n] = x.d);
-    hasNext = all.length > PAGE;
-    cursors[page + 1] = next;
-    rows = shown.map(g => g[0].r);
-    render();
-  }, x => { $("items").innerHTML = `<div class="card">Could not load: ${esc(x.message)}</div>`; }));
-  unsub = () => stops.forEach(stop => stop());
+// filter wale page: har project se 1 extra document, phir date se milakar 10; cursor har project ka alag
+async function filtered(c) {
+  const key = filterKey() + page;
+  if (memo.has(key)) return memo.get(key);
+  const here = cursors[page] || [];
+  const lists = await Promise.all(src.map(async (s, i) => (await getDocs(listQuery(s.db, c, here[i], PAGE + 1))).docs));
+  const groups = new Map();
+  lists.flatMap((docs, n) => docs.map(d => ({ d, n, r: { id: d.id, ...d.data({ serverTimestamps: "estimate" }), _s: n } })))
+    .sort((a, b) => at(b.r) - at(a.r))
+    .forEach(x => groups.has(x.r.id) ? groups.get(x.r.id).push(x) : groups.set(x.r.id, [x]));
+  const all = [...groups.values()], shown = all.slice(0, PAGE), next = [...here];
+  shown.flat().forEach(x => next[x.n] = x.d);
+  const out = { rows: shown.map(g => g[0].r), hasNext: all.length > PAGE, next };
+  memo.set(key, out);
+  return out;
+}
+async function load() {
+  const me = ++turn, c = filters();
+  try {
+    const out = !c ? { rows: [], hasNext: false } : plain(c) ? await feed.page(page, PAGE) : await filtered(c);
+    if (me !== turn) return;
+    if (out.next) cursors[page + 1] = out.next;
+    rows = out.rows; hasNext = out.hasNext; render();
+  } catch (x) { $("items").innerHTML = `<div class="card">Could not load: ${esc(x.message)}</div>`; }
 }
 $("prev").onclick = () => { page--; $("items").innerHTML = ""; load(); scrollTo(0, 0); };
-$("next").onclick = () => { page++; $("items").innerHTML = ""; load(); scrollTo(0, 0); };
+$("next").onclick = () => { $("next").disabled = true; page++; $("items").innerHTML = ""; load(); scrollTo(0, 0); };
 
 const tel = p => p.replace(/[^\d+]/g, "");
 // 10-digit numbers are treated as Indian mobiles
@@ -364,7 +384,7 @@ function card(r, latestOnly) {
       ${latestOnly ? "" : `<div class="row" style="margin:10px 0"><select data-f="status">${STATUSES.map(s => `<option ${s === r.status ? "selected" : ""}>${s}</option>`).join("")}</select>
       <input data-f="assignee" placeholder="Assigned to" maxlength="80" value="${esc(r.assignee)}"></div>
       <textarea data-f="notes" rows="2" maxlength="2000" placeholder="Notes">${esc(r.notes)}</textarea>
-      <div class="acts"><button data-a="save">Save</button><button class="danger" data-a="del">Delete</button></div>`}
+      <div class="acts"><button data-a="save">Save</button></div>`}
     </div>
     ${latestOnly ? "" : `<div class="fbc-foot">${!neg ? `<button data-a="share">Share Online</button>` : `${r.mobile ? `<span class="contact hide"><a class="btn" href="tel:${esc(tel(r.mobile))}">Call</a> <a class="btn" target="_blank" rel="noopener" href="https://wa.me/${wa(r.mobile)}${esc(apology(r))}">WhatsApp</a></span><button data-a="action">Take Action</button>` : ""}`}</div>`}
   </div>`;
@@ -408,21 +428,14 @@ $("items").onclick = async e => {
   if (a === "action") return el.querySelector(".contact").classList.toggle("hide");
   if (a === "share") return share(r);
   try {
-    if (a === "del") { if (confirm("Delete this feedback permanently?")) { await removeFeedback(r); months = {}; total = Math.max(0, total - 1); } return; }
+    if (a !== "save") return;
     const data = Object.fromEntries([...el.querySelectorAll("[data-f]")].map(f => [f.dataset.f, f.value]));
-    delete el.dataset.dirty; await updateDoc(ref, data); e.target.textContent = "Saved"; dashboard();
+    delete el.dataset.dirty;
+    await updateDoc(ref, { ...data, changed: serverTimestamp() });
+    Object.assign(r, data); feed.patch(r, data); memo.clear(); openCount = null;
+    e.target.textContent = "Saved"; dashboard();
   } catch (x) { alert("Could not save: " + x.message); }
 };
-// delete ke saath stats bhi ghatao
-function removeFeedback(r) {
-  const k = "s" + r.rating, one = () => ({ total: increment(-1), [k]: increment(-1) });
-  const stats = () => ({ ...one(), ...(r.reasons?.length && { reasons: Object.fromEntries(r.reasons.map(x => [x, { [r.rating >= 4 ? "pos" : "neg"]: increment(-1) }])) }) });
-  const db = src[r._s].db, b = writeBatch(db); // jis project ka feedback, usi ke stats
-  b.delete(doc(db, "feedback", r.id));
-  b.set(doc(db, "stats", "lifetime"), stats(), { merge: true });
-  b.set(doc(db, "stats", r.day.slice(0, 7)), { ...stats(), days: { [r.day.slice(8)]: one() } }, { merge: true });
-  return b.commit();
-}
 
 /* ---------- Share Online: PNG, mobile number ke bina ---------- */
 function wrap(x, text, width) {
@@ -462,10 +475,10 @@ function share(r) {
 }
 
 /* ---------- CSV: sirf chuni hui date range ---------- */
-// values starting with = + - @ are prefixed so spreadsheets do not run them as formulas
-const cell = v => { v = String(v ?? ""); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
 $("csv").onclick = async () => {
-  if (!$("from").value || !$("to").value) return alert("Choose the From and To dates first.");
+  const problem = extra.span($("from").value, $("to").value);
+  if (problem) return alert(problem);
+  if (!await askPin("Export feedback")) return;
   const c = filters(), all = [];
   $("csv").disabled = true;
   try {
@@ -476,10 +489,9 @@ $("csv").onclick = async () => {
       after = s.docs.at(-1);
     }
     const data = unique(all).map(d => d.data()).sort((a, b) => at(b) - at(a));
-    const out = [["Date","Rating","Comment","Name","Mobile","Staff","Reasons","Source","DOB","Anniversary","Status","Assigned to","Notes","Table"],
-      ...data.map(r => [when(r.feedback_date), r.rating, r.message, r.customer_name, r.mobile, r.staff_name, (r.reasons || []).join("; "), r.source, r.dob, r.anniversary, r.status, r.assignee, r.notes, r.table])];
-    const blob = new Blob(["\ufeff" + out.map(l => l.map(cell).join(",")).join("\n")], { type: "text/csv" });
-    Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "feedback.csv" }).click();
+    extra.csv([["Date","Rating","Comment","Name","Mobile","Staff","Reasons","Source","DOB","Anniversary","Status","Assigned to","Notes","Table"],
+      ...data.map(r => [when(r.feedback_date), r.rating, r.message, r.customer_name, r.mobile, r.staff_name, (r.reasons || []).join("; "), r.source, r.dob, r.anniversary, r.status, r.assignee, r.notes, r.table])],
+      `feedback-${$("from").value}-to-${$("to").value}.csv`);
   } catch (x) { alert("Could not export: " + x.message); }
   $("csv").disabled = false;
 };
@@ -488,7 +500,7 @@ $("csv").onclick = async () => {
 function fillSettings() {
   $("sName").value = cfg.businessName; $("sColor").value = cfg.color; $("sPlace").value = cfg.placeId;
   $("sAsp").value = cfg.reasons.join("\n"); $("sStaff").checked = cfg.askStaff; $("sAskSource").checked = cfg.askSource;
-  $("sSources").value = cfg.sources.join("\n"); $("sQrUrl").value = cfg.qrUrl; $("sStorage").checked = cfg.useStorage;
+  $("sSources").value = cfg.sources.join("\n"); $("sRating").value = cfg.ratingStyle; $("sOwnHappy").value = cfg.ownHappy.join("\n"); $("sOwnSad").value = cfg.ownSad.join("\n"); $("sOwnOnly").checked = cfg.ownOnly; $("sQrUrl").value = cfg.qrUrl; $("sStorage").checked = cfg.useStorage;
   $("sLogo").value = ""; $("sNoLogo").checked = false;
   $("sBday").value = cfg.birthdayMsg || extra.MESSAGES.birthday; $("sAnniv").value = cfg.anniversaryMsg || extra.MESSAGES.anniversary;
   $("sTables").value = cfg.tables || ""; $("tablesRow").classList.toggle("hide", !sheet?.tableQr);
@@ -509,8 +521,19 @@ async function saveLogo(file, useStorage) {
   await uploadBytes(target, blob, { contentType: blob.type });
   return getDownloadURL(target);
 }
+$("pinChange").onsubmit = async e => {
+  e.preventDefault();
+  const pin = $("newPin").value;
+  if (!validPin(pin) || pin !== $("newPin2").value) return $("pinChangeMsg").textContent = "Enter the same 4 to 8 digits in both boxes.";
+  if (!await askPin("Change the Owner PIN. Enter the current PIN.")) return;
+  try { await changePin(pin); $("pinChange").reset(); $("pinChangeMsg").textContent = "PIN changed."; }
+  catch (x) { $("pinChangeMsg").textContent = "Could not change: " + x.message; }
+};
+const lines = id => $(id).value.split("\n").map(x => x.trim().slice(0, 150)).filter(Boolean).slice(0, 10);
 $("settings").onsubmit = async e => {
-  e.preventDefault(); $("saveMsg").textContent = "Saving...";
+  e.preventDefault(); $("saveMsg").textContent = "";
+  if (!await askPin("Save settings")) return;
+  $("saveMsg").textContent = "Saving...";
   try {
     const useStorage = $("sStorage").checked, file = $("sLogo").files[0];
     // Storage band karne par Storage wala logo URL hata do
@@ -518,7 +541,7 @@ $("settings").onsubmit = async e => {
     if ($("sNoLogo").checked) logo = ""; else if (file) logo = await saveLogo(file, useStorage);
     const data = { businessName: $("sName").value.trim(), color: $("sColor").value, placeId: cleanPlace($("sPlace").value), logo,
       reasons: cleanList($("sAsp").value, 8), askStaff: $("sStaff").checked, askSource: $("sAskSource").checked,
-      sources: cleanList($("sSources").value, 12), qrUrl: $("sQrUrl").value.trim(), useStorage,
+      sources: cleanList($("sSources").value, 12), ratingStyle: $("sRating").value, ownHappy: lines("sOwnHappy"), ownSad: lines("sOwnSad"), ownOnly: $("sOwnOnly").checked, qrUrl: $("sQrUrl").value.trim(), useStorage,
       birthdayMsg: $("sBday").value.trim(), anniversaryMsg: $("sAnniv").value.trim(), tables: Math.min(200, Math.max(0, parseInt($("sTables").value, 10) || 0)) };
     await setDoc(doc(db, "settings", "profile"), data, { merge: true });
     cfg = { ...cfg, ...data }; fillSettings(); brand(); drawQr();

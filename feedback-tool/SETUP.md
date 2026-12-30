@@ -79,6 +79,25 @@ Nayi Sheet mein badalne ke baad ka hi feedback jata hai. Badalne se pehle dashbo
 - Phone par icon: Android Chrome mein dashboard kholiye > 3 dot > Add to Home screen. iPhone Safari mein Share > Add to Home Screen.
 - WhatsApp offers bhejne se pehle (asli customer) QR form mein customer ki marzi wali line jodni hai.
 
+## C5. Offers, Owner PIN aur kam reads
+Upload ke baad isi kram mein karein:
+1. **Har restaurant Firebase project** mein `restaurant/firestore.rules` poora copy karke Firestore > Rules > **Publish**. (Ek se zyada storage ho to har project mein.) Iske bina Save, PIN aur Offers nahi chalenge.
+2. Admin Panel > restaurant **Edit** > "Owner PIN" (4 se 8 ank) likhiye > "Offers" mein jo dene hain un par tick > us project ka admin password > **Save**.
+3. Restaurant wala dashboard par login kare. Is update ke baad sabko ek baar dobara login karna padega.
+
+- **PIN kab maanga jata hai:** customer add/edit/delete, message dobara bhejna, Customers aur Feedback export, Settings, offer banana/badalna/hatana, code "Used" karna. PIN bhool jayein to Admin Panel se naya daalein.
+- PIN sirf screen ka taala hai. Jiske paas login password aur computer ki jaankari ho wo ise paar kar sakta hai.
+- **Export:** From aur To zaroori, ek baar mein 31 din.
+- **Keep me logged in:** tick ho to band karne ke baad bhi login rahega. Sajha computer par tick na lagayein.
+- **Offers:** har customer ko alag link aur code. Ek code ek hi baar. Offer ki expiry ke baad ya admin ka tick hatne par link "Offer ended" dikhata hai.
+- **Doosre phone par badlav:** naya feedback turant aata hai. Status/notes aur customer ke badlav dashboard dobara kholne par, offers "Refresh" button se.
+
+## C6. Naya QR page
+- Design, rating aur reasons ek hi page par. Short aur Detailed suggestions kabhi English, kabhi Hinglish aate hain.
+- Restaurant Settings (Owner PIN ke saath): "Rating buttons" mein Stars ya Emoji, aur apne suggestion vaakya.
+- Iske liye koi naya rules publish nahi karna.
+- Taiyar suggestions se Google par ek jaisa text ja sakta hai, jise Google hata sakta hai. Bechne se pehle review wale niyam dobara dekhein.
+
 ## D. Firebase Storage (optional)
 OFF rahe to kuch nahi karna; chhota logo Firestore mein save hota hai. ON karna ho to:
 1. Project ko Blaze plan par le jayein aur Storage → Get started.
@@ -103,7 +122,7 @@ Aakhir mein `failures 0` aana chahiye.
 - [ ] Expiry kal se pehle ki karein → form band, dashboard par purana data dikhe.
 - [ ] Test period on, end date aaj → aaj chale, kal band.
 - [ ] 11+ feedback → Next/Previous chalein.
-- [ ] Naam aur mobile se search; From/To chunkar CSV.
+- [ ] Naam aur mobile se search; From/To (31 din tak) chunkar CSV, PIN ke saath.
 - [ ] Share Online ki PNG mein mobile number na ho.
 - [ ] Dashboard kholein → Sheet mein data; page reload par duplicate na bane; same mobile par Total Visits badhe.
 - [ ] Settings mein "staff" aur "How did you hear" untick → form se gayab.
@@ -112,6 +131,6 @@ Aakhir mein `failures 0` aana chahiye.
 - **Reads:** QR page khulne par 2 reads. Submit par 3 writes, aur Security Rules khud bhi kuch reads karte hain (license, settings, stats check), jo bill mein ginte hain.
 - **Spam:** rules galat count rokte hain, lekin koi baar-baar sahi feedback bhej sakta hai. Zaroorat ho to Firebase App Check lagayein.
 - **Admin aur data:** Admin Panel feedback aur stats nahi padh sakta. Lekin project ka Owner Firebase Console mein sab dekh sakta hai.
-- **Delete:** feedback delete karne par stats ghatte hain, Sheet ki row nahi hatti.
+- **Delete:** feedback kabhi delete nahi hota (rules mein bhi band).
 - **Weekly view** mein wajah (reasons) ki ginti nahi dikhti; Monthly aur Lifetime mein dikhti hai.
 - **Search** naam ke shuruaati akshar ya poore 10 digit mobile se hota hai.

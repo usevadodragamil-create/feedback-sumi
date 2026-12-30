@@ -4,7 +4,8 @@ export const DEFAULTS = {
   reasons: ["Food", "Service", "Ambience", "Staff", "Price", "Other"],
   askStaff: true, askSource: true,
   sources: ["Friends & Family", "Walking by", "Google", "Instagram", "Other"],
-  useStorage: false, qrUrl: ""
+  useStorage: false, qrUrl: "",
+  ratingStyle: "stars", ownHappy: [], ownSad: [], ownOnly: false
 };
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // din hamesha India time (IST) ke hisaab se

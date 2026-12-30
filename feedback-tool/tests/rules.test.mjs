@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { initializeTestEnvironment, assertSucceeds as ok, assertFails as no } from '@firebase/rules-unit-testing';
-import { doc, collection, getDoc, getDocs, setDoc, writeBatch, increment, serverTimestamp, updateDoc, Timestamp } from 'firebase/firestore';
+import { doc, collection, getDoc, getDocs, setDoc, writeBatch, increment, serverTimestamp, updateDoc, deleteDoc, Timestamp } from 'firebase/firestore';
 import { istDay, searchKeys, DEFAULTS } from '../restaurant/public/common.js';
 const env = await initializeTestEnvironment({ projectId: 'demo-r', firestore: { rules: fs.readFileSync(new URL('../restaurant/firestore.rules', import.meta.url),'utf8'), host: '127.0.0.1', port: 8080 } });
 const seed = (lic={}) => env.withSecurityRulesDisabled(async c => { const db=c.firestore();
@@ -52,7 +52,9 @@ await t('admin cannot read feedback', no(getDocs(collection(adm(),'feedback'))))
 await t('admin cannot read stats', no(getDoc(doc(adm(),'stats/lifetime'))));
 await t('admin writes license', ok(setDoc(doc(adm(),'license/status'),{qrOn:true},{merge:true})));
 await t('admin adds owner', ok(setDoc(doc(adm(),'team/new'),{role:'owner'})));
-await t('owner delete + decrement', ok((()=>{const db=own(),b=writeBatch(db); b.delete(doc(db,'feedback/a')); b.set(doc(db,'stats/lifetime'),{total:increment(-1),s5:increment(-1)},{merge:true}); return b.commit();})()));
+await t('feedback delete rejected', no(deleteDoc(doc(own(),'feedback/a'))));
+await t('owner marks changed time', ok(updateDoc(doc(own(),'feedback/a'),{status:'New',changed:serverTimestamp()})));
+await t('fake changed time rejected', no(updateDoc(doc(own(),'feedback/a'),{changed:Timestamp.fromMillis(1)})));
 for (const [n,l] of [['qr off',{qrOn:false}],['inactive',{active:false}],['expired',{expiryDate:Timestamp.fromMillis(Date.now()-1000)}],['trial ended',{testMode:true,testEndDate:Timestamp.fromMillis(Date.now()-1000)}]]) { await seed(l); await t(n+' rejected', no(submit(pub()))); }
 await seed({testMode:true,testEndDate:Timestamp.fromMillis(Date.now()+864e5)}); await t('trial running accepted', ok(submit(pub())));
 await seed();
@@ -70,6 +72,25 @@ await t('owner writes sync marker', ok(setDoc(doc(own(),'meta/customers'),{since
 await t('public cannot read customers', no(getDoc(doc(pub(),'customers/9876543210'))));
 await t('public cannot write customers', no(setDoc(doc(pub(),'customers/9876543210'),{name:'x'})));
 await t('admin cannot read customers', no(getDocs(collection(adm(),'customers'))));
+// Owner PIN, offers, coupon
+await t('admin sets PIN', ok(setDoc(doc(adm(),'settings/pin'),{salt:'s',hash:'h'})));
+await t('owner changes PIN', ok(setDoc(doc(own(),'settings/pin'),{salt:'s',hash:'i'})));
+await t('public cannot read PIN', no(getDoc(doc(pub(),'settings/pin'))));
+await t('admin sets offer access', ok(setDoc(doc(adm(),'settings/offerAccess'),{types:['birthday']})));
+await t('owner cannot change offer access', no(setDoc(doc(own(),'settings/offerAccess'),{types:['custom']})));
+const offer = type => ({type,title:'t',photo:'',deleted:false,updated:1});
+await t('allowed offer', ok(setDoc(doc(own(),'offers/o1'),offer('birthday'))));
+await t('offer type not allowed', no(setDoc(doc(own(),'offers/o2'),offer('custom'))));
+await t('public reads one offer', ok(getDoc(doc(pub(),'offers/o1'))));
+await t('public cannot list offers', no(getDocs(collection(pub(),'offers'))));
+await t('public cannot write offer', no(setDoc(doc(pub(),'offers/o3'),offer('birthday'))));
+await t('owner creates coupon', ok(setDoc(doc(own(),'coupons/ABCDEFGH'),{offer:'o1',name:'R',used:false})));
+await t('public reads own coupon', ok(getDoc(doc(pub(),'coupons/ABCDEFGH'))));
+await t('public cannot list coupons', no(getDocs(collection(pub(),'coupons'))));
+await t('public cannot use coupon', no(updateDoc(doc(pub(),'coupons/ABCDEFGH'),{used:true})));
+await t('owner marks used', ok(updateDoc(doc(own(),'coupons/ABCDEFGH'),{used:true,usedAt:serverTimestamp()})));
+await t('used cannot be reset', no(updateDoc(doc(own(),'coupons/ABCDEFGH'),{used:false})));
+await seed();
 // main (developer) project ke rules: storage list sirf admin
 const mainEnv = await initializeTestEnvironment({ projectId: 'demo-m', firestore: { rules: fs.readFileSync(new URL('../main/firestore.rules', import.meta.url),'utf8'), host: '127.0.0.1', port: 8080 } });
 await mainEnv.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(),'admins/boss'),{active:true}));

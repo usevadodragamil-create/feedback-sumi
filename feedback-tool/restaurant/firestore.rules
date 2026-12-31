@@ -62,8 +62,9 @@ service cloud.firestore {
     match /coupons/{code} {
       allow get: if true;
       allow list: if false;
-      allow create: if isOwner() && request.resource.data.keys().hasOnly(['offer','name','used'])
-        && request.resource.data.used == false;
+      allow create: if isOwner() && request.resource.data.keys().hasOnly(['offer','name','used','on'])
+        && request.resource.data.used == false
+        && (!('on' in request.resource.data) || request.resource.data.on.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'));
       allow update: if isOwner() && resource.data.used == false && request.resource.data.used == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedAt']);
     }

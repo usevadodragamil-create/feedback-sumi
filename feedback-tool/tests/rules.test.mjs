@@ -85,6 +85,8 @@ await t('public reads one offer', ok(getDoc(doc(pub(),'offers/o1'))));
 await t('public cannot list offers', no(getDocs(collection(pub(),'offers'))));
 await t('public cannot write offer', no(setDoc(doc(pub(),'offers/o3'),offer('birthday'))));
 await t('owner creates coupon', ok(setDoc(doc(own(),'coupons/ABCDEFGH'),{offer:'o1',name:'R',used:false})));
+await t('coupon with date', ok(setDoc(doc(own(),'coupons/BCDEFGHJ'),{offer:'o1',name:'R',used:false,on:'2027-01-04'})));
+await t('bad coupon date rejected', no(setDoc(doc(own(),'coupons/CDEFGHJK'),{offer:'o1',name:'R',used:false,on:'soon'})));
 await t('public reads own coupon', ok(getDoc(doc(pub(),'coupons/ABCDEFGH'))));
 await t('public cannot list coupons', no(getDocs(collection(pub(),'coupons'))));
 await t('public cannot use coupon', no(updateDoc(doc(pub(),'coupons/ABCDEFGH'),{used:true})));

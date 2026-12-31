@@ -55,8 +55,12 @@ const link = new URLSearchParams(location.search);
 try {
   const code = (link.get("c") || "").toUpperCase();
   if (!link.get("p") || !link.get("k") || !/^[A-Z0-9]{6,12}$/.test(code)) throw new Error("bad link");
-  const db = getFirestore(initializeApp({ projectId: link.get("p"), apiKey: link.get("k") }));
-  const coupon = (await getDoc(doc(db, "coupons", code))).data();
+  let db = getFirestore(initializeApp({ projectId: link.get("p"), apiKey: link.get("k") }));
+  let coupon = (await getDoc(doc(db, "coupons", code))).data();
+  if (!coupon) { // chhota link pehle project ka pata deta hai; code naye storage mein ho sakta hai
+    const target = (await getDoc(doc(db, "settings", "routing")).catch(() => null))?.data()?.config;
+    if (target && target.projectId !== link.get("p")) { db = getFirestore(initializeApp(target, "write")); coupon = (await getDoc(doc(db, "coupons", code))).data(); }
+  }
   if (!coupon) throw new Error("no coupon");
   const [o, access] = await Promise.all([getDoc(doc(db, "offers", coupon.offer)), getDoc(doc(db, "settings", "offerAccess"))]);
   const offer = o.data();
@@ -65,17 +69,22 @@ try {
   else {
     if (/^#[0-9a-f]{6}$/i.test(offer.color)) document.body.style.setProperty("--c", offer.color);
     document.title = offer.title + " | " + offer.shop;
-    const state = coupon.used ? "Offer used" : offer.deleted || offer.expiry < today || !access.data()?.types?.includes(offer.type) ? "Offer ended" : "";
+    const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+    const nice = d => new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    // birthday / anniversary: har customer ki apni tareekh
+    const from = coupon.on ? addDays(coupon.on, -(offer.before ?? 7)) : "", end = coupon.on ? addDays(coupon.on, offer.after ?? 0) : offer.expiry;
+    const state = coupon.used ? "Offer used" : offer.deleted || !end || end < today || !access.data()?.types?.includes(offer.type) ? "Offer ended" : "";
+    const soon = !state && from && today < from ? "Starts on " + nice(from) : "";
     const who = coupon.name ? ", " + esc(coupon.name) : "";
     const hello = offer.type === "birthday" ? "Happy Birthday" + who : offer.type === "anniversary" ? "Happy Anniversary" + who : coupon.name ? "Specially for you" + who : "Specially for you";
     const logo = picture(offer.logo);
-    const till = new Date(offer.expiry + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    const validity = from ? `Valid: ${nice(from)} to ${nice(end)}` : end ? `Valid till ${nice(end)}` : "";
     $("page").className = "card";
     $("page").innerHTML = `<div class="head">${logo ? `<img src="${esc(logo)}" alt="">` : ""}<b>${esc(offer.shop)}</b></div>
       <div class="art">${picture(offer.photo) ? `<img src="${esc(offer.photo)}" alt="">` : esc({ birthday: "Happy Birthday", anniversary: "Happy Anniversary", special: "Celebrate with us", custom: "Special offer" }[offer.type])}</div>
       <div class="body"><p class="hi">${hello}</p><h1>${esc(offer.title)}</h1><div class="text">${format(offer.details)}</div>
-      ${state ? `<div class="code"><b style="letter-spacing:0">${state}</b></div>` : `<div class="code">Show this code at the counter<b>${esc(code)}</b></div>`}
-      <div class="till">Valid till ${esc(till)}</div>
+      ${state || soon ? `<div class="code"><b style="letter-spacing:0;font-size:1.3rem">${state || soon}</b></div>` : `<div class="code">Show this code at the counter<b>${esc(code)}</b></div>`}
+      <div class="till">${esc(validity)}</div>
       ${offer.terms ? `<div class="terms"><b>Terms and conditions</b>${format(offer.terms)}</div>` : ""}
       <div class="foot">Powered by RestoFeed</div></div>`;
     $("introName").textContent = offer.shop;

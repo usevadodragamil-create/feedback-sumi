@@ -85,7 +85,7 @@ Upload ke baad isi kram mein karein:
 2. Admin Panel > restaurant **Edit** > "Owner PIN" (4 se 8 ank) likhiye > "Offers" mein jo dene hain un par tick > us project ka admin password > **Save**.
 3. Restaurant wala dashboard par login kare. Is update ke baad sabko ek baar dobara login karna padega.
 
-- **PIN kab maanga jata hai:** customer add/edit/delete, message dobara bhejna, Customers aur Feedback export, Settings, offer banana/badalna/hatana, code "Used" karna. PIN bhool jayein to Admin Panel se naya daalein.
+- **PIN kab maanga jata hai:** customer add/edit/delete, message dobara bhejna, Marketing tab kholna, Customers aur Feedback export, Settings, offer banana/badalna/hatana, code "Used" karna. PIN bhool jayein to Admin Panel se naya daalein.
 - PIN sirf screen ka taala hai. Jiske paas login password aur computer ki jaankari ho wo ise paar kar sakta hai.
 - **Export:** From aur To zaroori, ek baar mein 31 din.
 - **Keep me logged in:** tick ho to band karne ke baad bhi login rahega. Sajha computer par tick na lagayein.
@@ -97,6 +97,19 @@ Upload ke baad isi kram mein karein:
 - Restaurant Settings (Owner PIN ke saath): "Rating buttons" mein Stars ya Emoji, aur apne suggestion vaakya.
 - Iske liye koi naya rules publish nahi karna.
 - Taiyar suggestions se Google par ek jaisa text ja sakta hai, jise Google hata sakta hai. Bechne se pehle review wale niyam dobara dekhein.
+
+## C7. Offer ki tareekh, Marketing aur short name
+- **Restaurant rules ek baar phir Publish karein** (coupon mein tareekh judi hai).
+- Birthday/Anniversary offer: "pehle ke din" aur "baad ke din" (0 se 30). Har customer ki tareekh apne aap.
+- Surprise aur Marketing se sirf offer jata hai. Bheja hua "Sent" mein chala jata hai.
+- Marketing tab har baar PIN maangta hai. Sirf Special/Custom tick wale restaurant ko dikhta hai.
+- Settings mein "Short name": 5 rating wale suggestions mein yahi naam.
+- Folder wale restaurant ka offer link chhota banta hai.
+
+## C8. Account box aur zaroori naam/mobile
+- Plan aur Google Sheet ki line ab Account box mein hai. Dikkat ho tabhi page par bhi dikhti hai.
+- Restaurant Settings: positive review (4-5) mein naam / mobile zaroori karne ke do tick (Owner PIN). Negative mein dono hamesha zaroori.
+- Iske liye naye rules nahi chahiye.
 
 ## D. Firebase Storage (optional)
 OFF rahe to kuch nahi karna; chhota logo Firestore mein save hota hai. ON karna ho to:

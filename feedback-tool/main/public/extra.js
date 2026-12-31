@@ -20,6 +20,7 @@ function merge(a, b) {
   out.times = [...new Set([...(a.times || []), ...(b.times || [])])].sort((x, y) => x - y);
   out.last = Math.max(a.last || 0, b.last || 0);
   if (a.codes || b.codes) out.codes = { ...a.codes, ...b.codes };
+  if (a.mkt || b.mkt) out.mkt = { ...a.mkt, ...b.mkt };
   ["sentB", "sentA"].forEach(k => { const v = Math.max(a[k] || 0, b[k] || 0); if (v) out[k] = v; });
   return out;
 }
@@ -27,7 +28,7 @@ function record(c) {
   const times = c.times || [];
   return { name: c.name || "", lname: (c.name || "").toLowerCase().trim(), mobile: c.mobile, dob: c.dob || "", anniversary: c.anniversary || "",
     bday: (c.dob || "").slice(5), anniv: (c.anniversary || "").slice(5), times, last: c.last || times.at(-1) || Date.now(),
-    updated: c.updated || Date.now(), deleted: !!c.deleted, codes: c.codes || {}, ...(c.sentB && { sentB: c.sentB }), ...(c.sentA && { sentA: c.sentA }) };
+    updated: c.updated || Date.now(), deleted: !!c.deleted, codes: c.codes || {}, mkt: c.mkt || {}, ...(c.sentB && { sentB: c.sentB }), ...(c.sentA && { sentA: c.sentA }) };
 }
 const col = i => collection(ctx.src()[i].db, "customers");
 // purana storage padhne mein dikkat ho to chhod do; likhne wale mein ho to batao
@@ -167,11 +168,10 @@ export async function showCustomers() {
     if (me !== turn) return;
     shown = rows;
     $("custRows").innerHTML = rows.map(c => `<tr><td>${esc(c.name || "–")}</td><td>${esc(c.mobile)}</td><td>${esc(day(c.dob))}</td><td>${esc(day(c.anniversary))}</td><td>${(c.times || []).length}</td>
-      <td style="white-space:nowrap"><button type="button" data-send="${esc(c.mobile)}">WhatsApp</button> <button type="button" class="alt" data-edit="${esc(c.mobile)}">Edit</button> <button type="button" class="danger" data-del="${esc(c.mobile)}">Delete</button></td></tr>`).join("") || `<tr><td colspan="6">No customers found.</td></tr>`;
+      <td style="white-space:nowrap"><button type="button" class="alt" data-edit="${esc(c.mobile)}">Edit</button> <button type="button" class="danger" data-del="${esc(c.mobile)}">Delete</button></td></tr>`).join("") || `<tr><td colspan="6">No customers found.</td></tr>`;
     $("custPage").textContent = q ? "Search results" : `Page ${page + 1}`;
     $("custPrev").disabled = !!q || !page; $("custNext").disabled = !hasNext;
     $("custMsg").textContent = syncError;
-    offers.fillPicker($("custOffer"));
   } catch (x) { console.warn(x); $("custMsg").textContent = syncError || "Could not load customers: " + x.message; }
 }
 function form(c) {
@@ -202,11 +202,10 @@ function wireCustomers() {
     } catch (x) { $("custMsg").textContent = "Could not save: " + x.message; }
   };
   $("custRows").onclick = async e => {
-    const { del, edit, send: to } = e.target.dataset, mobile = del || edit || to;
+    const { del, edit } = e.target.dataset, mobile = del || edit;
     if (!mobile) return;
     const c = shown.find(x => x.mobile === mobile);
     if (edit) return form(c);
-    if (to) return offers.sendTo(c, $("custOffer").value);
     if (!await askPin(`Remove ${c.name || mobile} from the customer list. Their feedback is not deleted.`)) return;
     try { await write({ ...c, deleted: true }); searched.clear(); await showCustomers(); }
     catch (x) { $("custMsg").textContent = "Could not delete: " + x.message; }
@@ -268,45 +267,128 @@ async function coming() {
   keepSoon();
   return soon;
 }
-let surprises = [];
+
+/* ---------- Surprise: sirf offer ke saath. "To send" aur "Sent" ---------- */
+let surprises = [], sView = "send";
+const shortDate = on => new Date(on + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 export async function showSurprise() {
   if (!soon) $("surpriseMsg").textContent = "Loading...";
   try {
-    await ready; await syncing;
+    await ready; await syncing; await offers.whenReady();
     const { days, map } = await coming();
     surprises = [];
     for (const [dayField, label, sent, type] of [["dob", "Birthday", "sentB", "birthday"], ["anniversary", "Anniversary", "sentA", "anniversary"]])
-      map.forEach(c => { const on = days.get((c[dayField] || "").slice(5)); if (on) surprises.push({ c, on, label, sent, type }); });
+      if (offers.allowed(type)) map.forEach(c => { const on = days.get((c[dayField] || "").slice(5)); if (on) surprises.push({ c, on, label, sent, type, done: c[sent] === +on.slice(0, 4) }); });
     surprises.sort((a, b) => a.on.localeCompare(b.on));
-    $("surpriseRows").innerHTML = surprises.map(({ c, on, label, sent }, n) => `<tr><td>${esc(c.name || "–")}<br><span class="muted">${esc(c.mobile)}</span></td><td>${label}</td>
-      <td>${esc(new Date(on + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }))}</td>
-      <td>${c[sent] === +on.slice(0, 4) ? `<span class="badge Resolved">Sent</span> <button type="button" class="alt" data-n="${n}">Send again</button>` : `<button type="button" data-n="${n}">WhatsApp</button>`}</td></tr>`).join("")
-      || `<tr><td colspan="4">No birthdays or anniversaries in the next 7 days.</td></tr>`;
-    $("surpriseMsg").textContent = syncError;
+    drawSurprise();
+    const missing = [["birthday", "birthday"], ["anniversary", "anniversary"]].filter(([t]) => offers.allowed(t) && !offers.forOccasion(t)).map(x => x[1]);
+    $("surpriseMsg").textContent = syncError || (missing.length ? `Set a ${missing.join(" and ")} offer in the Offers tab to send messages.` : "");
   } catch (x) { console.warn(x); $("surpriseMsg").textContent = syncError || "Could not load: " + x.message; }
 }
+function counts(prefix, todo, done, view) {
+  $(prefix + "Todo").textContent = `To send (${todo})`; $(prefix + "Done").textContent = `Sent (${done})`;
+  $(prefix + "Todo").classList.toggle("on", view === "send"); $(prefix + "Done").classList.toggle("on", view === "sent");
+}
+function drawSurprise() {
+  const done = surprises.filter(x => x.done).length;
+  counts("s", surprises.length - done, done, sView);
+  $("surpriseRows").innerHTML = surprises.map((x, n) => (x.done !== (sView === "sent")) ? "" : `<tr><td>${esc(x.c.name || "–")}<br><span class="muted">${esc(x.c.mobile)}</span></td><td>${x.label}</td><td>${esc(shortDate(x.on))}</td>
+      <td>${!offers.forOccasion(x.type) ? `<span class="muted">No offer set</span>` : `<button type="button" data-n="${n}">${x.done ? "Resend" : "WhatsApp"}</button>`}</td></tr>`).join("")
+    || `<tr><td colspan="4">${sView === "sent" ? "Nothing sent yet." : "Nothing left to send for the next 7 days."}</td></tr>`;
+}
 function wireSurprise() {
+  $("sTodo").onclick = () => { sView = "send"; drawSurprise(); };
+  $("sDone").onclick = () => { sView = "sent"; drawSurprise(); };
   $("surpriseRows").onclick = async e => {
     const row = surprises[e.target.dataset.n];
     if (e.target.dataset.n === undefined || !row) return;
-    const { c, on, sent, type } = row, year = +on.slice(0, 4), cfg = ctx.cfg();
+    const { c, on, sent, type, done } = row, cfg = ctx.cfg(), offer = offers.forOccasion(type);
+    if (!offer) return;
     let win;
-    if (c[sent] === year) { // dobara bhejna: PIN
+    if (done) { // dobara bhejna: PIN
       const ok = await askPin("Send this message again", true); if (!ok) return; win = ok.win;
     } else win = window.open("");
-    const date = new Date(on + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-    let text = (cfg[type + "Msg"] || MESSAGES[type]).replaceAll("{name}", c.name || "there").replaceAll("{restaurant}", cfg.businessName).replaceAll("{date}", date);
+    let text = (cfg[type + "Msg"] || MESSAGES[type]).replaceAll("{name}", c.name || "there").replaceAll("{restaurant}", cfg.businessName).replaceAll("{date}", shortDate(on));
     try {
-      await offers.whenReady();
-      const who = await customer(c.mobile) || c, offer = offers.forOccasion(type);
-      const link = offer ? await offers.link(offer, who, `${offer.id}-${year}`) : "";
-      if (link) text += "\n" + link.url;
-      await write({ ...who, ...(link && { codes: { ...who.codes, [link.key]: link.code } }), [sent]: year });
-      send(win, waLink(c.mobile, text)); await showSurprise();
+      const who = await customer(c.mobile) || c, out = await offers.link(offer, who, `${offer.id}-${on}`, on);
+      await write({ ...who, codes: { ...who.codes, [out.key]: out.code }, [sent]: +on.slice(0, 4) });
+      send(win, waLink(c.mobile, text + "\n" + out.url)); await showSurprise();
     } catch (x) { win?.close(); $("surpriseMsg").textContent = "Could not send: " + x.message; }
   };
 }
-export const saveCustomer = write;
+
+/* ---------- Marketing: Special / Custom offer. Load hue customers, ya last visit ka filter ---------- */
+let mPage = 0, mView = "send", mRange = null, mRows = [], mTurn = 0;
+const filteredStores = new Map(); // filter ke dekhe hue page dobara Firebase se nahi
+async function rangeRows(p) {
+  const key = mRange.from + "|" + mRange.to;
+  if (!filteredStores.has(key)) filteredStores.set(key, ctx.src().map(() => ({ items: {}, floor: null, more: true })));
+  const state = filteredStores.get(key);
+  const bounds = [where("last", ">=", mRange.from ? istStart(mRange.from).getTime() : 0), where("last", "<=", mRange.to ? istEnd(mRange.to).getTime() : 4e12)];
+  for (;;) {
+    const map = new Map();
+    state.forEach(s => Object.values(s.items).forEach(c => { if (!s.more || c.last >= s.floor) map.set(c.mobile, merge(c, known.get(c.mobile) || c)); }));
+    const list = [...map.values()].filter(c => !c.deleted).sort((a, b) => b.last - a.last), i = state.findIndex(s => s.more);
+    if (list.length > (p + 1) * PAGE || i < 0) return { rows: list.slice(p * PAGE, (p + 1) * PAGE), hasNext: list.length > (p + 1) * PAGE };
+    const s = state[i], n = s.floor === null ? PAGE + 1 : PAGE;
+    const rows = (await read(query(col(i), ...bounds, orderBy("last", "desc"), ...(s.floor === null ? [] : [startAfter(s.floor)]), limit(n)), i)).map(d => d.data());
+    rows.forEach(c => { s.items[c.mobile] = c; known.set(c.mobile, merge(known.get(c.mobile), c)); });
+    s.floor = rows.at(-1)?.last ?? s.floor; s.more = rows.length === n;
+  }
+}
+const mOffer = () => offers.marketing().find(o => o.id === $("mOffer").value);
+export async function showMarketing() {
+  const me = ++mTurn;
+  $("mktMsg").textContent = "Loading...";
+  try {
+    await ready; await syncing; await offers.whenReady();
+    const list = offers.marketing(), now = $("mOffer").value;
+    $("mOffer").innerHTML = list.map(o => `<option value="${esc(o.id)}">${esc(o.title)}</option>`).join("");
+    if (list.some(o => o.id === now)) $("mOffer").value = now;
+    const { rows, hasNext } = mRange ? await rangeRows(mPage) : await pageRows(mPage);
+    if (me !== mTurn) return;
+    mRows = rows.map(c => merge(c, known.get(c.mobile) || c)).filter(c => !c.deleted);
+    drawMarketing();
+    $("mPageNo").textContent = `Page ${mPage + 1}`; $("mPrev").disabled = !mPage; $("mNext").disabled = !hasNext;
+    $("mktMsg").textContent = !list.length ? "Create a Special or Custom offer in the Offers tab to send messages." : syncError;
+  } catch (x) { console.warn(x); $("mktMsg").textContent = "Could not load: " + x.message; }
+}
+function drawMarketing() {
+  const offer = mOffer(), sent = c => !!(offer && c.mkt?.[offer.id]), done = mRows.filter(sent).length;
+  counts("m", mRows.length - done, done, mView);
+  $("mktRows").innerHTML = mRows.filter(c => sent(c) === (mView === "sent")).map(c => `<tr><td>${esc(c.name || "–")}<br><span class="muted">${esc(c.mobile)}</span></td><td>${esc(day(istDay(c.last)))}</td>
+      <td>${offer ? `<button type="button" data-m="${esc(c.mobile)}">${sent(c) ? "Resend" : "WhatsApp"}</button>` : ""}</td></tr>`).join("")
+    || `<tr><td colspan="3">${mView === "sent" ? "Nothing sent on this page." : "No customers left on this page."}</td></tr>`;
+}
+function monthsAgo(n) {
+  const d = new Date(istDay(Date.now()) + "T00:00:00Z"), date = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() - n); if (d.getUTCDate() !== date) d.setUTCDate(0);
+  return d.toISOString().slice(0, 10);
+}
+function wireMarketing() {
+  const apply = () => { const from = $("mFrom").value, to = $("mTo").value; mRange = from || to ? { from, to } : null; mPage = 0; showMarketing(); };
+  $("mTodo").onclick = () => { mView = "send"; drawMarketing(); };
+  $("mDone").onclick = () => { mView = "sent"; drawMarketing(); };
+  $("mOffer").onchange = drawMarketing;
+  $("mShow").onclick = apply;
+  $("mClear").onclick = () => { $("mFrom").value = $("mTo").value = ""; apply(); };
+  $("m3").onclick = () => { $("mFrom").value = ""; $("mTo").value = monthsAgo(3); apply(); };
+  $("m6").onclick = () => { $("mFrom").value = ""; $("mTo").value = monthsAgo(6); apply(); };
+  $("mPrev").onclick = () => { mPage--; showMarketing(); };
+  $("mNext").onclick = () => { $("mNext").disabled = true; mPage++; showMarketing(); };
+  $("mktRows").onclick = async e => {
+    const c = mRows.find(x => x.mobile === e.target.dataset.m), offer = mOffer(), cfg = ctx.cfg();
+    if (!c || !offer) return;
+    const win = window.open("");
+    try {
+      const who = await customer(c.mobile) || c, out = await offers.link(offer, who, offer.id);
+      const next = await write({ ...who, codes: { ...who.codes, [out.key]: out.code }, mkt: { ...who.mkt, [offer.id]: Date.now() } });
+      mRows = mRows.map(x => x.mobile === c.mobile ? merge(x, next) : x);
+      send(win, waLink(c.mobile, `Hi ${c.name || "there"}, ${cfg.businessName} has a special offer for you: ${offer.title}\n${out.url}`));
+      drawMarketing();
+    } catch (x) { win?.close(); $("mktMsg").textContent = "Could not send: " + x.message; }
+  };
+}
 
 /* ---------- Monthly report PDF ---------- */
 export async function report(month) {
@@ -354,7 +436,8 @@ const load = (src, ready) => ready() ? Promise.resolve() : new Promise((ok, no) 
 
 export function init(context) {
   ctx = context; known = new Map(); stores = []; soon = null; syncError = "";
-  wireCustomers(); wireSurprise();
+  wireCustomers(); wireSurprise(); wireMarketing();
+  mPage = 0; mRange = null; filteredStores.clear();
   ready = open().catch(x => { console.warn(x); syncError = x.code === "permission-denied"
     ? "Publish the new Firestore rules for this restaurant to use Customers and Surprise (see SETUP.md)." : "Customers could not be loaded: " + x.message; });
   sync();

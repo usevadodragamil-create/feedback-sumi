@@ -84,14 +84,14 @@ async function start(user, pass) {
   const [l, s] = await Promise.all([getDoc(doc(db, "license", "status")), getDoc(doc(db, "settings", "profile"))]);
   license = l.data(); cfg = { ...DEFAULTS, ...s.data() };
   $("login").classList.add("hide"); $("app").classList.remove("hide");
-  account(cfg.businessName, user.email);
+  account(cfg.businessName, user.email, cfg.logo);
   openCache(store.get("rkeep") === "1", user.uid + ":" + config.projectId);
   initPin(home.db);
   const context = { src: () => src, db: () => db, cfg: () => cfg, sheet: () => sheet, config: () => sheet?.write || config };
   offers.init(context); extra.init(context);
   $("reportBox").classList.toggle("hide", !sheet?.report); $("rMonth").value = istDay(Date.now()).slice(0, 7);
   fillSettings(); brand(); plan(); drawQr();
-  if (missing.length) $("plan").textContent += ` Some older data could not be loaded (${missing.join(", ")}). Please contact your provider.`;
+  if (missing.length) warn("data", `Some older data could not be loaded (${missing.join(", ")}). Please contact your provider.`);
   try { await feed.init(src, newFeedback); drawLatest(); } catch (x) { loadError(x); }
   const lives = [];
   src.forEach((s, i) => onSnapshot(doc(s.db, "stats", "lifetime"), snap => {
@@ -124,25 +124,36 @@ async function connectSources(email, pass) {
   ({ app, auth, db } = src[0]);
   return true;
 }
-const loadError = x => { console.error(x); $("plan").textContent = "Data could not load: " + x.message; };
+// sab theek ho to page khali; dikkat ho tabhi page par line
+const warnings = {};
+function warn(key, text = "") { warnings[key] = text; $("warn").textContent = Object.values(warnings).filter(Boolean).join(" "); }
+const loadError = x => { console.error(x); warn("data", "Data could not load: " + x.message); };
+function sheetStatus(text, bad) { $("sheetMsg").textContent = text; warn("sheet", bad ? text : ""); }
 
+const niceDate = d => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 function plan() {
-  if (!license) return $("plan").textContent = "Plan details are missing. Please contact your provider.";
+  if (!license) { $("plan").textContent = "Plan details are missing."; return warn("plan", "Plan details are missing. Please contact your provider."); }
   const end = licenseEnd(license), days = end ? Math.ceil((end.toMillis() - Date.now()) / 86400000) : 0;
-  const date = end ? end.toDate().toLocaleDateString("en-IN") : "";
-  $("plan").textContent = !license.active || days <= 0 ? "Your plan is not active. Old data stays visible, but new feedback is closed."
+  const date = end ? niceDate(end.toDate()) : "", off = !license.active || days <= 0;
+  const text = off ? "Your plan is not active. Old data stays visible, but new feedback is closed."
     : (license.testMode ? `Trial: ${days} day(s) left (ends ${date}).` : `Plan active until ${date}.`) + (license.qrOn ? "" : " QR is turned off.");
+  $("plan").textContent = text;
+  // khatam hone wala (7 din), band, ya QR off
+  warn("plan", off || !license.qrOn ? text : days <= 7 ? `Your plan ends in ${days} day(s), on ${date}.` : "");
 }
 function brand() {
   $("brandName").textContent = cfg.businessName;
   $("navLogo").classList.toggle("hide", !cfg.logo); if (cfg.logo) $("navLogo").src = cfg.logo;
 }
-document.querySelector("nav").onclick = e => {
+document.querySelector("nav").onclick = async e => {
   const t = e.target.dataset.t; if (!t) return;
-  ["dash", "list", "custTab", "surpriseTab", "offerTab", "qrTab", "settingsWrap"].forEach(i => $(i).classList.toggle("hide", i !== (t === "settings" ? "settingsWrap" : t)));
+  // Marketing har baar PIN se
+  if (t === "mktTab" && !e.target.classList.contains("on") && !await askPin("Open Marketing")) return;
+  ["dash", "list", "custTab", "surpriseTab", "offerTab", "mktTab", "qrTab", "settingsWrap"].forEach(i => $(i).classList.toggle("hide", i !== (t === "settings" ? "settingsWrap" : t)));
   document.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", b === e.target));
   if (t === "list" && !listReady) resetList();
   if (t === "offerTab") offers.show();
+  if (t === "mktTab") extra.showMarketing();
   if (t === "custTab") extra.showCustomers();
   if (t === "surpriseTab") extra.showSurprise();
 };
@@ -158,7 +169,7 @@ async function sendToSheet(rows) {
 }
 async function syncSheet() {
   if (!sheet?.sheetUrl) return;
-  if (missing.length) return $("sheetMsg").textContent = "Google Sheet sync is paused until all data loads.";
+  if (missing.length) return sheetStatus("Google Sheet sync is paused until all data loads.", true);
   if (syncing) { again = true; return; }
   syncing = true;
   try {
@@ -176,8 +187,8 @@ async function syncSheet() {
       if (docs.length < 100 || out.last <= last) break;
       last = out.last;
     }
-    $("sheetMsg").textContent = `Google Sheet is up to date${count ? ` (${count} new)` : ""}.`;
-  } catch (x) { console.warn(x); $("sheetMsg").textContent = "Google Sheet sync failed: " + x.message; }
+    sheetStatus(`Google Sheet is up to date${count ? ` (${count} new)` : ""}.`);
+  } catch (x) { console.warn(x); sheetStatus("Google Sheet sync failed: " + x.message, true); }
   syncing = false;
   if (again) { again = false; syncSheet(); }
 }
@@ -498,7 +509,7 @@ $("csv").onclick = async () => {
 
 /* ---------- settings ---------- */
 function fillSettings() {
-  $("sName").value = cfg.businessName; $("sColor").value = cfg.color; $("sPlace").value = cfg.placeId;
+  $("sName").value = cfg.businessName; $("sShort").value = cfg.shortName; $("sNeedName").checked = cfg.needName; $("sNeedPhone").checked = cfg.needPhone; $("sColor").value = cfg.color; $("sPlace").value = cfg.placeId;
   $("sAsp").value = cfg.reasons.join("\n"); $("sStaff").checked = cfg.askStaff; $("sAskSource").checked = cfg.askSource;
   $("sSources").value = cfg.sources.join("\n"); $("sRating").value = cfg.ratingStyle; $("sOwnHappy").value = cfg.ownHappy.join("\n"); $("sOwnSad").value = cfg.ownSad.join("\n"); $("sOwnOnly").checked = cfg.ownOnly; $("sQrUrl").value = cfg.qrUrl; $("sStorage").checked = cfg.useStorage;
   $("sLogo").value = ""; $("sNoLogo").checked = false;
@@ -539,12 +550,12 @@ $("settings").onsubmit = async e => {
     // Storage band karne par Storage wala logo URL hata do
     let logo = !useStorage && cfg.logo.startsWith("http") ? "" : cfg.logo;
     if ($("sNoLogo").checked) logo = ""; else if (file) logo = await saveLogo(file, useStorage);
-    const data = { businessName: $("sName").value.trim(), color: $("sColor").value, placeId: cleanPlace($("sPlace").value), logo,
+    const data = { businessName: $("sName").value.trim(), shortName: $("sShort").value.trim(), needName: $("sNeedName").checked, needPhone: $("sNeedPhone").checked, color: $("sColor").value, placeId: cleanPlace($("sPlace").value), logo,
       reasons: cleanList($("sAsp").value, 8), askStaff: $("sStaff").checked, askSource: $("sAskSource").checked,
       sources: cleanList($("sSources").value, 12), ratingStyle: $("sRating").value, ownHappy: lines("sOwnHappy"), ownSad: lines("sOwnSad"), ownOnly: $("sOwnOnly").checked, qrUrl: $("sQrUrl").value.trim(), useStorage,
       birthdayMsg: $("sBday").value.trim(), anniversaryMsg: $("sAnniv").value.trim(), tables: Math.min(200, Math.max(0, parseInt($("sTables").value, 10) || 0)) };
     await setDoc(doc(db, "settings", "profile"), data, { merge: true });
-    cfg = { ...cfg, ...data }; fillSettings(); brand(); drawQr();
+    cfg = { ...cfg, ...data }; fillSettings(); brand(); drawQr(); account(cfg.businessName, src[0].auth.currentUser.email, cfg.logo);
     $("saveMsg").textContent = "Saved.";
   } catch (x) { $("saveMsg").textContent = "Could not save: " + x.message; }
 };

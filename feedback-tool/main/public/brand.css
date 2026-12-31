@@ -12,6 +12,11 @@ nav button.on{background:var(--mint);color:#021E42}
 .acc-menu{position:absolute;right:0;top:calc(100% + 8px);width:260px;max-width:80vw;background:#fff;border:1px solid #e7edf2;border-radius:14px;box-shadow:0 18px 45px rgba(7,29,66,.16);padding:14px;display:flex;flex-direction:column;gap:4px}
 .acc-menu span{color:#68758b;font-size:.85rem;overflow-wrap:anywhere}
 .acc-menu button{margin-top:10px}
+.acc-menu{width:300px;align-items:center;text-align:center;padding:18px;border-radius:22px}
+.acc-pic{width:64px;height:64px;border-radius:50%;background:#021e42;color:#fff;display:grid;place-items:center;font-size:1.7rem;font-weight:700;overflow:hidden;margin-bottom:6px;flex:none}
+.acc-pic img{width:100%;height:100%;object-fit:cover}
+.acc-info{width:100%;border-top:1px solid #e7edf2;margin-top:10px;padding-top:10px;display:flex;flex-direction:column;gap:4px}.acc-info:empty{display:none}
+.acc-menu button{width:100%}
 .shell{min-height:calc(100vh - 66px)}
 nav{top:66px;height:calc(100vh - 66px)}
 @media(max-width:720px){.top{padding:0 12px}.top-word{height:28px}nav{top:66px;height:auto}#accBtn span{display:none}}
@@ -49,3 +54,4 @@ nav{top:66px;height:calc(100vh - 66px)}
 .dots{display:flex;gap:8px;justify-content:center;margin:8px 0 16px}.dots i{width:10px;height:10px;border-radius:50%;background:#c3d3da}.dots i.on{background:var(--teal)}
 .dots i.on.neg{background:#c9202f}
 @media(max-width:560px){.fbc-meta{border-left:0;padding-left:0;order:3;flex-basis:100%}.arrow{width:30px;height:30px}.fbc{padding:14px}}
+#warn:empty{display:none}

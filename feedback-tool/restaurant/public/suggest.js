@@ -1,19 +1,24 @@
 // Taiyar suggestions: customer ki chuni hui rating aur reasons se hi. Kabhi English, kabhi Hinglish.
 const OPEN = {
   en: [
-    ["I had a very bad experience at {r}.", "My visit to {r} was really poor.", "I am very unhappy with my visit to {r}."],
-    ["My experience at {r} was disappointing.", "My visit to {r} was not good.", "{r} did not meet my expectations today."],
-    ["My visit to {r} was okay.", "It was an average experience at {r}.", "{r} was fine, but not great."],
-    ["I had a good experience at {r}.", "I enjoyed my visit to {r}.", "It was a nice time at {r}."],
-    ["I had an excellent experience at {r}.", "I really loved my visit to {r}.", "{r} was wonderful today."]
+    ["I had a very bad experience.", "My visit was really poor.", "I am very unhappy with my visit."],
+    ["My experience was disappointing.", "My visit was not good.", "It did not meet my expectations today."],
+    ["My visit was okay.", "It was an average experience.", "It was fine, but not great."],
+    ["I had a good experience.", "I enjoyed my visit.", "It was a nice time."],
+    ["I had an excellent experience.", "I really loved my visit.", "It was wonderful today."]
   ],
   hi: [
-    ["{r} mein mera anubhav bahut kharab raha.", "Aaj {r} aakar bilkul achha nahi laga.", "{r} ki is visit se main bahut naraaz hoon."],
-    ["{r} mein anubhav nirash karne wala tha.", "Aaj {r} mein maza nahi aaya.", "{r} se jitni umeed thi utna nahi mila."],
-    ["{r} mein anubhav theek-thaak raha.", "Aaj {r} ka experience average tha.", "{r} theek tha, par kuch khaas nahi."],
-    ["{r} mein mera anubhav achha raha.", "Aaj {r} aakar achha laga.", "{r} mein achha samay bita."],
-    ["{r} mein mera anubhav shandaar raha.", "{r} aakar bahut maza aaya.", "Aaj {r} ne dil khush kar diya."]
+    ["Mera anubhav bahut kharab raha.", "Aaj aakar bilkul achha nahi laga.", "Is visit se main bahut naraaz hoon."],
+    ["Anubhav nirash karne wala tha.", "Aaj maza nahi aaya.", "Jitni umeed thi utna nahi mila."],
+    ["Anubhav theek-thaak raha.", "Aaj ka experience average tha.", "Sab theek tha, par kuch khaas nahi."],
+    ["Mera anubhav achha raha.", "Aaj aakar achha laga.", "Achha samay bita."],
+    ["Mera anubhav shandaar raha.", "Aakar bahut maza aaya.", "Aaj dil khush ho gaya."]
   ]
+};
+// sirf 5 rating: restaurant ka (short) naam
+const AGAIN = {
+  en: ["I would love to visit {r} again.", "Looking forward to visiting {r} again.", "I will definitely come to {r} again.", "Would be happy to visit {r} again."],
+  hi: ["{r} dobara zaroor aana chahunga.", "{r} phir se aane ka mann hai.", "Agli baar bhi {r} zaroor aayenge.", "{r} mein dobara aakar khushi hogi."]
 };
 // reason: { en: [[achha], [sudhar]], hi: [[achha], [sudhar]] }
 const POINTS = {
@@ -49,7 +54,11 @@ export function suggestion({ rating, reasons, name, style, detailed, own = [], o
     // owner ke apne reason button
     return lang === "en" ? (good ? `${r} was good.` : `${r} needs improvement.`) : (good ? `${r} achha laga.` : `${r} mein sudhar chahiye.`);
   }).filter(Boolean);
-  const parts = [pick(openers).replaceAll("{r}", name).replaceAll("{restaurant}", name), ...(detailed ? points : points.slice(0, 1))];
-  if (detailed) parts.push(pick(END[lang][rating >= 4 ? 2 : rating === 3 ? 1 : 0], 1));
+  const fill = text => text.replaceAll("{r}", name).replaceAll("{restaurant}", name), five = rating === 5;
+  // 5 rating ka Short chhota: ek reason + naam wala vaakya (owner ke vaakya hamesha chahiye hon to wo bhi)
+  const parts = detailed || !five || (ownOnly && own.length) ? [fill(pick(openers))] : [];
+  parts.push(...(detailed ? points : points.slice(0, 1)));
+  if (five) parts.push(fill(pick(AGAIN[lang])));
+  else if (detailed) parts.push(pick(END[lang][rating === 4 ? 2 : rating === 3 ? 1 : 0], 1));
   return parts.join(" ");
 }

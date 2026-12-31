@@ -111,6 +111,8 @@ import { DEFAULTS, esc, istDay, isOpen, searchKeys } from "./common.js";
 import { suggestion, newStyle } from "./suggest.js";
 // QR link mein restaurant ka p (project ID) aur k (API key) ho to wahi, warna upar wala CONFIG
 const link = new URLSearchParams(location.search);
+// chhota offer link (folder/?c=CODE) yahan aata hai
+if (link.get("c")) location.replace("offer.html" + location.search);
 const HOME = link.get("p") && link.get("k") ? { projectId: link.get("p"), apiKey: link.get("k") } : CONFIG;
 let db = getFirestore(initializeApp(HOME));
 // table wala QR: link mein ?t=5
@@ -144,8 +146,8 @@ $("overall").onclick = e => {
   [...$("overall").children].forEach(b => b.classList.toggle("on", faces() ? +b.dataset.n === n : +b.dataset.n <= n));
   $("mood").textContent = MOODS[n];
   $("reasonL").textContent = !cfg.reasons.length ? "Tell us more" : low ? "What went wrong? *" : "What did you like? *";
-  $("nameL").textContent = low ? "Your name *" : "Your name";
-  $("phoneL").textContent = low ? "Phone number *" : "Phone number";
+  $("nameL").textContent = low || cfg.needName ? "Your name *" : "Your name";
+  $("phoneL").textContent = low || cfg.needPhone ? "Phone number *" : "Phone number";
   $("callNote").classList.toggle("hide", !low);
   $("send").textContent = low ? "Submit Feedback" : "Submit & Next";
   $("detail").classList.remove("hide");
@@ -157,7 +159,7 @@ $("overall").onclick = e => {
 /* ---------- suggestions ---------- */
 const style = newStyle();
 let auto = null, detailed = false; // box mein rakha suggestion, jab tak badla na gaya ho
-const make = long => suggestion({ rating, detailed: long, style, name: cfg.businessName, reasons: cfg.reasons.filter(r => picked.has(r)),
+const make = long => suggestion({ rating, detailed: long, style, name: cfg.shortName || cfg.businessName, reasons: cfg.reasons.filter(r => picked.has(r)),
   own: (rating >= 4 ? cfg.ownHappy : cfg.ownSad) || [], ownOnly: cfg.ownOnly });
 function refresh() {
   $("entry").classList.toggle("hide", !!cfg.reasons.length && !picked.size);
@@ -226,8 +228,8 @@ $("form").onsubmit = async e => {
   e.preventDefault();
   if (!$("step1").classList.contains("hide")) return next();
   const message = $("comment").value.trim(), name = $("name").value.trim(), mobile = $("phone").value.trim();
-  if (rating < 4 && !name) return fail("Please enter your name.");
-  if ((rating < 4 || mobile) && !digitsOk(mobile)) return fail("Please enter a valid phone number.");
+  if ((rating < 4 || cfg.needName) && !name) return fail("Please enter your name.");
+  if ((rating < 4 || cfg.needPhone || mobile) && !digitsOk(mobile)) return fail("Please enter a valid phone number.");
   if (!navigator.onLine) return fail("Could not send. Check your internet and try again.");
   fail(""); $("send").disabled = true; saved = message;
   // copy right away: browsers only allow it directly after the tap

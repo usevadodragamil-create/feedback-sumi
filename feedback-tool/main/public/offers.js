@@ -8,7 +8,13 @@ import * as extra from "./extra.js";
 const $ = id => document.getElementById(id);
 export const TYPES = { birthday: "Birthday", anniversary: "Anniversary", special: "Special occasion", custom: "Custom" };
 let ctx, list = [], types = [], ready = null, editing = null, checked = null;
-const live = o => !o.deleted && o.expiry >= istDay(Date.now()) && types.includes(o.type);
+export const occasion = type => type === "birthday" || type === "anniversary";
+const addDays = (day, n) => new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+// birthday / anniversary: customer ki tareekh se pehle aur baad ke din
+export const window_ = (o, on) => [addDays(on, -(o.before ?? 7)), addDays(on, o.after ?? 0)];
+const live = o => !o.deleted && types.includes(o.type) && (occasion(o.type) || o.expiry >= istDay(Date.now()));
+export const allowed = type => types.includes(type);
+export const marketing = () => list.filter(o => !occasion(o.type) && live(o));
 export const forOccasion = type => list.find(o => o.id === ctx.cfg()[type === "birthday" ? "bdayOffer" : "annivOffer"] && o.type === type && live(o)) || null;
 
 export const whenReady = () => ready;
@@ -20,7 +26,8 @@ export function init(context) {
 async function open() {
   types = (await getDoc(doc(ctx.db(), "settings", "offerAccess"))).data()?.types || [];
   document.querySelector("[data-t=offerTab]").classList.toggle("hide", !types.length);
-  $("custOfferBox").classList.toggle("hide", !types.length);
+  document.querySelector("[data-t=surpriseTab]").classList.toggle("hide", !types.some(occasion));
+  document.querySelector("[data-t=mktTab]").classList.toggle("hide", !types.some(t => !occasion(t)));
   if (!types.length) return;
   list = load("offers");
   if (!list) await refresh();
@@ -33,42 +40,36 @@ async function refresh() {
 }
 // bina 0/O, 1/I wale akshar
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
-export async function link(offer, customer, name) {
+export async function link(offer, customer, name, on) {
   const config = ctx.config(), key = `${name}@${config.projectId}`; // har project ka apna code
   let code = customer.codes?.[key];
   if (!code) {
     code = newCode();
     // purane storage wala offer naye project mein bhi rakho, taaki link chale
     if (offer._s) { const { id, _s, ...data } = offer; await setDoc(doc(ctx.db(), "offers", id), data); }
-    await setDoc(doc(ctx.db(), "coupons", code), { offer: offer.id, name: customer.name || "", used: false });
+    await setDoc(doc(ctx.db(), "coupons", code), { offer: offer.id, name: customer.name || "", used: false, ...(on && { on }) });
   }
+  return { url: await offerUrl(config, code), code, key };
+}
+// folder wala restaurant: chhota link (sirf tab, jab folder file sach mein bani ho)
+let folder = null;
+async function offerUrl(config, code) {
+  const slug = ctx.sheet()?.slug;
+  if (slug && folder?.slug !== slug) {
+    const url = new URL(`../../../${slug}/`, location.href);
+    const ok = await fetch(url, { cache: "no-store" }).then(r => r.ok, () => false);
+    folder = ok ? { slug, url } : null;
+  }
+  if (slug && folder?.slug === slug) return folder.url.href + "?c=" + code;
   const url = new URL("../../restaurant/public/offer.html", location.href);
   url.search = new URLSearchParams({ p: config.projectId, k: config.apiKey, c: code });
-  return { url: url.href, code, key };
+  return url.href;
 }
-export function fillPicker(select) {
-  const now = select.value;
-  select.innerHTML = `<option value="">No offer (greeting only)</option>` + list.filter(live).map(o => `<option value="${esc(o.id)}">${esc(o.title)}</option>`).join("");
-  select.value = list.some(o => o.id === now && live(o)) ? now : "";
-}
-export async function sendTo(c, id) {
-  const offer = list.find(o => o.id === id && live(o)), cfg = ctx.cfg(), win = window.open("");
-  try {
-    let text = `Hi ${c.name || "there"}, greetings from ${cfg.businessName}!`;
-    if (offer) {
-      const who = await extra.customer(c.mobile) || c, out = await link(offer, who, offer.id);
-      text = `Hi ${c.name || "there"}, ${cfg.businessName} has a special offer for you: ${offer.title}\n${out.url}`;
-      if (who.codes?.[out.key] !== out.code) await extra.saveCustomer({ ...who, codes: { ...who.codes, [out.key]: out.code } });
-    }
-    extra.send(win, extra.waLink(c.mobile, text));
-  } catch (x) { win?.close(); alert("Could not make the link: " + x.message); }
-}
-
 /* ---------- Offers tab ---------- */
 export async function show() {
   await ready;
   const rows = list.filter(o => !o.deleted);
-  $("offerRows").innerHTML = rows.map(o => `<tr><td>${esc(o.title)}</td><td>${TYPES[o.type]}</td><td>${esc(o.expiry)}</td>
+  $("offerRows").innerHTML = rows.map(o => `<tr><td>${esc(o.title)}</td><td>${TYPES[o.type]}</td><td>${occasion(o.type) ? `${o.before ?? 7} days before to ${o.after ?? 0} after` : esc(o.expiry)}</td>
     <td>${live(o) ? `<span class="badge Resolved">Active</span>` : `<span class="badge">Ended</span>`}</td>
     <td style="white-space:nowrap"><button type="button" class="alt" data-edit="${esc(o.id)}">Edit</button> <button type="button" class="danger" data-del="${esc(o.id)}">Delete</button></td></tr>`).join("") || `<tr><td colspan="5">No offers yet.</td></tr>`;
   for (const [box, type, field] of [["bdayOfferSel", "birthday", "bdayOffer"], ["annivOfferSel", "anniversary", "annivOffer"]]) {
@@ -82,9 +83,16 @@ function form(o) {
   editing = o || null;
   $("offerForm").reset(); $("offerForm").classList.remove("hide"); $("offerMsg").textContent = "";
   $("oType").innerHTML = types.map(t => `<option value="${t}">${TYPES[t]}</option>`).join("");
-  if (!o) return;
-  $("oType").value = o.type; $("oTitle").value = o.title; $("oDetails").value = o.details; $("oTerms").value = o.terms; $("oExpiry").value = o.expiry;
+  if (!o) return showFields();
+  $("oType").value = o.type; $("oTitle").value = o.title; $("oDetails").value = o.details; $("oTerms").value = o.terms; $("oExpiry").value = o.expiry; $("oBefore").value = o.before ?? 7; $("oAfter").value = o.after ?? 0;
+  showFields();
 }
+function showFields() {
+  const days = occasion($("oType").value);
+  $("daysBox").classList.toggle("hide", !days); $("expiryBox").classList.toggle("hide", days);
+  $("oExpiry").required = !days;
+}
+const days = (id, fallback) => { const n = parseInt($(id).value, 10); return Number.isNaN(n) ? fallback : Math.min(30, Math.max(0, n)); };
 // photo chhoti karke (max 800px), Firestore mein hi
 async function photo(file) {
   const img = await createImageBitmap(file);
@@ -97,6 +105,7 @@ async function photo(file) {
 }
 function wire() {
   $("offerAdd").onclick = () => form();
+  $("oType").onchange = showFields;
   $("offerCancel").onclick = () => $("offerForm").classList.add("hide");
   $("offerForm").onsubmit = async e => {
     e.preventDefault();
@@ -104,7 +113,10 @@ function wire() {
     try {
       const file = $("oPhoto").files[0], cfg = ctx.cfg();
       const id = editing?.id || "of" + newCode().toLowerCase();
-      const data = { type: $("oType").value, title: $("oTitle").value.trim(), details: $("oDetails").value.trim(), terms: $("oTerms").value.trim(), expiry: $("oExpiry").value,
+      const data = { type: $("oType").value, title: $("oTitle").value.trim(), details: $("oDetails").value.trim(), terms: $("oTerms").value.trim(),
+        // purane bheje hue link ki tareekh na bigde
+        expiry: occasion($("oType").value) ? editing?.expiry || "" : $("oExpiry").value,
+        before: days("oBefore", 7), after: days("oAfter", 0),
         photo: file ? await photo(file) : $("oNoPhoto").checked ? "" : editing?.photo || "", shop: cfg.businessName, color: cfg.color,
         logo: cfg.logo || "", deleted: false, updated: Date.now() };
       await setDoc(doc(ctx.db(), "offers", id), data);
@@ -142,7 +154,8 @@ function wire() {
         const ref = doc(s.db, "coupons", code), c = (await getDoc(ref)).data();
         if (!c) continue;
         const o = list.find(o => o.id === c.offer);
-        const state = c.used ? "Already used" : !o || !live(o) ? "Offer has ended" : "Valid";
+        const [from, till] = o && c.on ? window_(o, c.on) : ["", ""], today = istDay(Date.now());
+        const state = c.used ? "Already used" : !o || !live(o) || (till && today > till) ? "Offer has ended" : from && today < from ? `Not started yet (from ${from})` : "Valid";
         $("codeResult").textContent = `${state}: ${o?.title || "offer"}${c.name ? " for " + c.name : ""}`;
         if (state === "Valid") { checked = ref; $("codeUse").classList.remove("hide"); }
         return;

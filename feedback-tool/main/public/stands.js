@@ -75,7 +75,7 @@ function build(id, { name = "Restaurant Name", logo = "", qr = blank, table = 0 
   if (getComputedStyle(node).position === "static" && !node.style.position) node.style.position = "relative";
   const foot = document.createElement("div");
   foot.style.cssText = "position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;z-index:5";
-  foot.innerHTML = `<span style="font:600 26px system-ui,sans-serif;color:#021E42;background:rgba(255,255,255,.92);border-radius:40px;padding:5px 22px;letter-spacing:0;text-shadow:none;white-space:nowrap">${table ? `<b style="font-size:34px">Table ${Number(table)}</b> &nbsp; ` : ""}Powered by RestoFeed</span>`;
+  foot.innerHTML = `<span style="font:600 26px system-ui,sans-serif;color:#021E42;background:rgba(255,255,255,.92);border-radius:40px;padding:5px 22px;letter-spacing:0;text-shadow:none;white-space:nowrap">${table ? `<b style="font-size:34px">Table ${Number(table)}</b> &nbsp; ` : ""}Powered by <b>Resto</b><b style="color:#02B282">Feed</b></span>`;
   node.append(foot);
   return { host, node };
 }

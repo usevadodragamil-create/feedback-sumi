@@ -86,7 +86,7 @@ try {
       ${state || soon ? `<div class="code"><b style="letter-spacing:0;font-size:1.3rem">${state || soon}</b></div>` : `<div class="code">Show this code at the counter<b>${esc(code)}</b></div>`}
       <div class="till">${esc(validity)}</div>
       ${offer.terms ? `<div class="terms"><b>Terms and conditions</b>${format(offer.terms)}</div>` : ""}
-      <div class="foot">Powered by RestoFeed</div></div>`;
+      <div class="foot">Powered by <b style="color:#021E42">Resto</b><b style="color:#02B282">Feed</b></div></div>`;
     $("introName").textContent = offer.shop;
     if (logo) $("introLogo").src = logo; else $("introLogo").remove();
     $("intro").classList.remove("hide");

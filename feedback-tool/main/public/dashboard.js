@@ -615,7 +615,7 @@ function drawQr() {
 $("tableSel").onchange = () => paintQr();
 $("printTables").onclick = () => {
   const w = window.open(""); if (!w) return alert("Allow pop-ups to print.");
-  const pages = [...Array(cfg.tables || 0)].map((_, i) => `<div style="page-break-after:always;text-align:center;font-family:sans-serif"><h1>${esc(cfg.businessName)}</h1><h2>Table ${i + 1}</h2><img src="${bigQr(i + 1)}" style="width:80mm"><p>Scan to share your feedback</p><small>Powered by RestoFeed</small></div>`).join("");
+  const pages = [...Array(cfg.tables || 0)].map((_, i) => `<div style="page-break-after:always;text-align:center;font-family:sans-serif"><h1>${esc(cfg.businessName)}</h1><h2>Table ${i + 1}</h2><img src="${bigQr(i + 1)}" style="width:80mm"><p>Scan to share your feedback</p><small>Powered by <b style="color:#021E42">Resto</b><b style="color:#02B282">Feed</b></small></div>`).join("");
   w.document.write(`<body>${pages}</body>`); w.document.close(); setTimeout(() => w.print(), 400);
 };
 function paintQr() {
@@ -666,4 +666,4 @@ $("qrList").onclick = e => { const a = e.target.dataset.a; if (!a) return;
   const img = c.toDataURL();
   if (a === "dl") return Object.assign(document.createElement("a"), { href: img, download: "qr-" + qrTitle().replace(/[^\p{L}\p{N}]+/gu, "-") + ".png" }).click();
   const w = window.open(""); if (!w) return alert("Allow pop-ups to print.");
-  w.document.write(`<body style="text-align:center;font-family:sans-serif"><h1>${esc(qrTitle())}</h1><h2>Scan to share your feedback</h2><img src="${img}" onload="print()"><p>Powered by RestoFeed</p></body>`); w.document.close(); };
+  w.document.write(`<body style="text-align:center;font-family:sans-serif"><h1>${esc(qrTitle())}</h1><h2>Scan to share your feedback</h2><img src="${img}" onload="print()"><p>Powered by <b style="color:#021E42">Resto</b><b style="color:#02B282">Feed</b></p></body>`); w.document.close(); };

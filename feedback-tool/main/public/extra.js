@@ -472,7 +472,7 @@ export async function report(month) {
   if (!rows.length) text("No data for this month.", 80, 1100, 28, "#68758b");
   const worst = Object.entries(tables).sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (worst.length) { text("Low ratings by table", 80, 1530, 36, "#021E42", 800); text(worst.map(([t, v]) => `Table ${t}: ${v}`).join("   "), 80, 1590, 30); }
-  text("Powered by RestoFeed", 80, 1700, 24, "#68758b");
+  [["Powered by ", "#68758b", 400], ["Resto", "#021E42", 800], ["Feed", "#02B282", 800]].reduce((px, [t, color, weight]) => { text(t, px, 1700, 24, color, weight); return px + x.measureText(t).width; }, 80);
   await load("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js", () => window.jspdf);
   const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
   pdf.addImage(c.toDataURL("image/jpeg", .92), "JPEG", 0, 0, 210, 297);

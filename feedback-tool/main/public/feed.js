@@ -2,7 +2,7 @@
 import { collection, query, where, orderBy, limit, startAfter, getDocs, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { load, save } from "./cache.js";
 
-let sources = [], stops = [], state = [];
+let sources = [], stops = [], state = [], notify = () => {}, paused = false, round = 0;
 const at = r => r.feedback_date?.toMillis() || 0;
 const col = i => collection(sources[i].db, "feedback");
 const data = (d, i) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }), _s: i });
@@ -20,7 +20,7 @@ function upsert(i, rows) {
 }
 
 export async function init(src, onChange) {
-  stops.forEach(stop => stop()); stops = []; sources = src; state = [];
+  stop(); sources = src; state = []; notify = onChange; paused = false;
   await Promise.all(src.map(async (_, i) => {
     let s = load(key(i));
     if (!s?.items) {
@@ -29,24 +29,48 @@ export async function init(src, onChange) {
       state[i] = s;
     } else {
       s.items.forEach(r => r._s = i); state[i] = s;
-      // doosre phone se badla status / notes
-      const changed = (await getDocs(query(col(i), where("changed", ">", Timestamp.fromMillis(s.changed)), orderBy("changed"), limit(100)))).docs.map(d => data(d, i));
-      const oldest = s.items.length ? at(s.items.at(-1)) : 0;
-      upsert(i, changed.filter(r => at(r) >= oldest || !s.more));
-      s.changed = Math.max(s.changed, ...changed.map(r => r.changed?.toMillis() || 0));
+      await catchUp(i);
     }
     keep(i);
-    const since = s.items[0]?.feedback_date || Timestamp.fromMillis(0);
-    let first = true;
-    await new Promise(ready => stops.push(onSnapshot(query(col(i), where("feedback_date", ">", since), orderBy("feedback_date", "desc"), limit(200)), snap => {
-      let rows = snap.docs.map(d => data(d, i));
-      // bahut din baad khola: 200 se zyada naye, to purana hissa chhod do (page par phir aa jayega)
-      if (first && rows.length === 200) { state[i].items = []; state[i].more = true; }
-      const fresh = upsert(i, rows); keep(i);
-      const was = first; first = false; ready();
-      if (!was) onChange(fresh);
-    }, x => { console.error(x); ready(); })));
+    await listen(i, false);
   }));
+}
+// doosre phone se badla status / notes. upto: isse naye record listener hi layega
+async function catchUp(i, upto = Infinity) {
+  const s = state[i];
+  const changed = (await getDocs(query(col(i), where("changed", ">", Timestamp.fromMillis(s.changed)), orderBy("changed"), limit(100)))).docs.map(d => data(d, i));
+  const oldest = s.items.length ? at(s.items.at(-1)) : 0;
+  const rows = changed.filter(r => (at(r) >= oldest || !s.more) && at(r) <= upto);
+  upsert(i, rows);
+  s.changed = Math.max(s.changed, ...changed.map(r => r.changed?.toMillis() || 0));
+  return rows.length;
+}
+// sirf sabse naye se aage ka sunna. tellFirst: ruke hue samay ka naya feedback bhi batana hai
+function listen(i, tellFirst) {
+  const since = state[i].items[0]?.feedback_date || Timestamp.fromMillis(0);
+  let first = true;
+  return new Promise(ready => stops.push(onSnapshot(query(col(i), where("feedback_date", ">", since), orderBy("feedback_date", "desc"), limit(200)), snap => {
+    const rows = snap.docs.map(d => data(d, i)), gap = first && rows.length === 200;
+    // bahut din baad khola: 200 se zyada naye, to purana hissa chhod do (page par phir aa jayega)
+    if (gap) { state[i].items = []; state[i].more = true; }
+    const fresh = upsert(i, rows); keep(i);
+    const tell = tellFirst || !first; first = false; ready();
+    if (tell) notify(fresh, gap);
+  }, x => { console.error(x); ready(); })));
+}
+function stop() { round++; stops.forEach(s => s()); stops = []; }
+export function pause() { if (!paused) { paused = true; stop(); } }
+// wapas aane par: sirf badle hue aur naye. true = kuch purane record badle
+export async function resume() {
+  if (!paused) return false;
+  paused = false;
+  const me = ++round;
+  let changed = 0;
+  await Promise.all(sources.map(async (_, i) => {
+    try { changed += await catchUp(i, at(state[i].items[0] || {})); keep(i); } catch (x) { console.warn(x); }
+    if (me === round) await listen(i, true);
+  }));
+  return changed > 0;
 }
 
 // pichhle page ke liye jitne chahiye utne hi aur lao

@@ -24,6 +24,7 @@ body.customer{--on:#fff;--tone:var(--brand);--page:#f6fbfa;--navy:#021e42;backgr
 .panel input,.panel textarea,.panel select{border-color:#b9c0c9;border-radius:14px;padding:13px 16px;font-size:16px}
 .sug{display:block;width:100%;text-align:left;background:#f4f7f9;border:1px solid #cbd5de;border-radius:16px;padding:14px 16px;margin-bottom:10px;color:#14233d;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
 .sug small{display:block;font-weight:700;margin-bottom:4px}
+.regen{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px auto 10px;padding:7px 14px;background:none;border:0;color:#14233d;font-weight:600}.regen svg{width:26px;height:26px}.regen.hide{display:none}
 .soft{background:#f4f7f9;border:1px solid #cbd5de;color:#14233d;border-radius:99px;width:100%}
 .plain-link{background:none;color:inherit;text-decoration:underline;display:block;margin:10px auto 0;padding:6px;font-weight:500}
 .wide{display:block;width:100%;background:#fff;color:var(--tone);border-radius:12px;padding:17px;font-size:18px;font-weight:700}
@@ -48,10 +49,12 @@ body.customer{--on:#fff;--tone:var(--brand);--page:#f6fbfa;--navy:#021e42;backgr
             <p class="sub" style="margin:14px 0 10px">Tap one and change it as you like.</p>
             <button type="button" class="sug" id="short"><small>Short</small><span></span></button>
             <button type="button" class="sug" id="long"><small>Detailed</small><span></span></button>
+            <button type="button" class="regen" id="regen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.1 17.1A8 8 0 1 1 16.6 6.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17.6 3.4v4.1h-4.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path fill="currentColor" d="M14.6 8.6q.5 2.5 3 3-2.5.5-3 3-.5-2.5-3-3 2.5-.5 3-3zM20.8 9.6q.3 1.5 1.8 1.8-1.5.3-1.8 1.8-.3-1.5-1.8-1.8 1.5-.3 1.8-1.8zM19.6 13.6q.35 1.75 2.1 2.1-1.75.35-2.1 2.1-.35-1.75-2.1-2.1 1.75-.35 2.1-2.1z"/></svg><span>New suggestion</span></button>
             <button type="button" class="soft" id="write">Write your own</button>
           </div>
           <div id="writer" class="hide">
             <label for="comment">Your feedback *</label><textarea id="comment" rows="5" maxlength="2000"></textarea>
+            <button type="button" class="regen" id="regenBox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.1 17.1A8 8 0 1 1 16.6 6.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17.6 3.4v4.1h-4.1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path fill="currentColor" d="M14.6 8.6q.5 2.5 3 3-2.5.5-3 3-.5-2.5-3-3 2.5-.5 3-3zM20.8 9.6q.3 1.5 1.8 1.8-1.5.3-1.8 1.8-.3-1.5-1.8-1.8 1.5-.3 1.8-1.8zM19.6 13.6q.35 1.75 2.1 2.1-1.75.35-2.1 2.1-.35-1.75-2.1-2.1 1.75-.35 2.1-2.1z"/></svg><span>New suggestion</span></button>
             <button type="button" class="plain-link" id="showSug">Show suggestions</button>
           </div>
           <div id="staffBox" class="hide"><label for="staff">Which staff member served you?</label><input id="staff" maxlength="80"></div>
@@ -169,13 +172,17 @@ function refresh() {
   $("long").lastElementChild.textContent = make(true);
   if (auto !== null && $("comment").value === auto) $("comment").value = auto = make(detailed);
 }
-function writer(open) { $("suggest").classList.toggle("hide", open); $("writer").classList.toggle("hide", !open); }
+function writer(open) { $("suggest").classList.toggle("hide", open); $("writer").classList.toggle("hide", !open); regenShow(); }
+// box mein apna likha ho to button chhupao, taaki wo mit na jaye
+function regenShow() { $("regenBox").classList.toggle("hide", auto === null || $("comment").value !== auto); }
+// naya vaakya: agla wording, aur bhasha badlo (Hindi / English)
+$("regen").onclick = $("regenBox").onclick = () => { style.seed++; style.lang = style.lang === "en" ? "hi" : "en"; refresh(); };
 function openWith(text) { $("comment").value = text; writer(true); $("comment").focus(); }
 $("short").onclick = () => { detailed = false; openWith(auto = make(false)); };
 $("long").onclick = () => { detailed = true; openWith(auto = make(true)); };
 $("write").onclick = () => { const typed = $("comment").value === auto ? "" : $("comment").value; auto = null; openWith(typed); };
 $("showSug").onclick = () => writer(false);
-$("comment").oninput = () => fail("");
+$("comment").oninput = () => { fail(""); regenShow(); };
 
 function render() {
   $("biz").textContent = cfg.businessName;

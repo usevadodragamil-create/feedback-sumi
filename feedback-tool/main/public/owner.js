@@ -32,10 +32,13 @@ async function refresh() {
   catch (x) { console.warn(x); stores = {}; }
   const s = await getDocs(collection(db, "restaurants"));
   list = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
-  $("rows").innerHTML = s.docs.map(d => { const r = d.data(), end = licenseEnd(r), live = r.active && end && end.toMillis() > Date.now();
+  drawList();
+}
+function drawList() {
+  $("rows").innerHTML = Object.keys(list).sort().map(id => { const r = list[id], end = licenseEnd(r), live = r.active && end && end.toMillis() > Date.now();
     return `<tr><td>${esc(r.name)}</td><td>${esc(r.owner)}</td><td>${esc(r.phone)}</td>
       <td><span class="badge ${live ? "Resolved" : "prog"}">${!r.active ? "Off" : !live ? "Expired" : r.testMode ? "Test" : "Active"}</span></td>
-      <td>${esc(dayOf(end))}</td><td>${r.qrOn ? "On" : "Off"}</td><td><button class="alt" data-id="${esc(d.id)}">Edit</button></td></tr>`; }).join("")
+      <td>${esc(dayOf(end))}</td><td>${r.qrOn ? "On" : "Off"}</td><td><button class="alt" data-id="${esc(id)}">Edit</button></td></tr>`; }).join("")
     || `<tr><td colspan="7">No restaurants yet.</td></tr>`;
 }
 function view(name) {
@@ -263,7 +266,7 @@ async function save(action) {
     await batch.commit();
     if (skipped.length) alert(`Saved. Could not close old project(s): ${skipped.join(", ")}. Turn their form off in Firebase if they are still in use.`);
     if (unpublished.length) alert(`Saved, but the Owner PIN / offer ticks were NOT saved in: ${[...new Set(unpublished)].join(", ")}. Publish the new Firestore rules there, then open this restaurant and press Save again (type the PIN again).`);
-    await refresh(); view(false);
+    list[id] = record; drawList(); view(false);
     if (slug) showStub(record);
   } catch (x) { console.error(x); $("msg").textContent = `Could not save (${step}): ${x.message} Press Save again after fixing it.`; }
   document.querySelectorAll("#edit button").forEach(b => b.disabled = false);
@@ -329,7 +332,7 @@ $("storeForm").onsubmit = async e => {
     const changed = type === "sheet" && used.length && (stores[id].url !== item.url || stores[id].key !== item.key);
     await setDoc(doc(db, "storage", id), item);
     await log(editingStore ? "storage edit" : "storage add", id, item.label);
-    await refresh(); drawStores(); openStore(id);
+    stores[id] = item; drawStores(); openStore(id);
     $("stMsg").textContent = changed ? "Saved. Now open the restaurant that uses it and press Save." : "Saved.";
   } catch (x) { $("stMsg").textContent = "Could not save: " + x.message; }
 };
@@ -338,6 +341,6 @@ $("stDel").onclick = async () => {
   if (usedBy(id).length) return $("stMsg").textContent = "This storage is in use, so it cannot be deleted.";
   // jis project mein kabhi feedback gaya ho, wo history mein rehta hai
   if (!confirm("Remove this entry from the list? Data inside it is not deleted.")) return;
-  try { await deleteDoc(doc(db, "storage", id)); await log("storage delete", id, item.label); await refresh(); drawStores(); openStore(null); }
+  try { await deleteDoc(doc(db, "storage", id)); await log("storage delete", id, item.label); delete stores[id]; drawStores(); openStore(null); }
   catch (x) { $("stMsg").textContent = "Could not delete: " + x.message; }
 };

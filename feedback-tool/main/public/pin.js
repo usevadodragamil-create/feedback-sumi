@@ -4,8 +4,11 @@ import { hashPin, newPin } from "./pinhash.js";
 
 const $ = id => document.getElementById(id);
 let home, wrong = 0, lockedUntil = 0, waiting = null;
-export const initPin = db => home = db;
-export const changePin = async pin => setDoc(doc(home, "settings", "pin"), await newPin(pin));
+// PIN ka hash 10 minute tak memory mein (sirf is khule page mein)
+let held = null, heldAt = 0;
+export const initPin = db => { home = db; held = null; };
+const readPin = async () => { held = (await getDoc(doc(home, "settings", "pin"))).data() || null; heldAt = Date.now(); return held; };
+export const changePin = async pin => { const next = await newPin(pin); await setDoc(doc(home, "settings", "pin"), next); held = next; heldAt = Date.now(); };
 
 function close(result) {
   $("pinBox").classList.add("hide"); $("pinInput").value = "";
@@ -22,7 +25,10 @@ export function askPin(what, openWindow) {
       if (Date.now() < lockedUntil) return $("pinErr").textContent = "Too many wrong tries. Wait one minute.";
       const pin = $("pinInput").value, w = openWindow ? window.open("") : null;
       try {
-        const saved = (await getDoc(doc(home, "settings", "pin"))).data();
+        const old = !!held && Date.now() - heldAt < 600000;
+        let saved = old ? held : await readPin();
+        // yaad wala match na ho to ek baar taaza padho (PIN badla ho sakta hai)
+        if (saved && old && await hashPin(saved.salt, pin) !== saved.hash) saved = await readPin();
         if (!saved) { w?.close(); return $("pinErr").textContent = "Owner PIN is not set. Please ask your provider to set it."; }
         if (await hashPin(saved.salt, pin) !== saved.hash) {
           w?.close();

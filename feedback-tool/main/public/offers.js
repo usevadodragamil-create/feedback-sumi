@@ -1,7 +1,7 @@
 // Offers: restaurant banata hai, har customer ko apna link aur code
 import { doc, collection, getDoc, getDocs, setDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { esc, istDay } from "./common.js";
-import { load, save } from "./cache.js";
+import { loadBig, saveBig } from "./cache.js";
 import { askPin } from "./pin.js";
 import * as extra from "./extra.js";
 
@@ -29,14 +29,14 @@ async function open() {
   document.querySelector("[data-t=surpriseTab]").classList.toggle("hide", !types.some(occasion));
   document.querySelector("[data-t=mktTab]").classList.toggle("hide", !types.some(t => !occasion(t)));
   if (!types.length) return;
-  list = load("offers");
+  list = await loadBig("offers");
   if (!list) await refresh();
 }
 async function refresh() {
   const map = new Map();
   for (const [i, s] of ctx.src().entries()) (await getDocs(collection(s.db, "offers")).catch(x => { if (!i) throw x; return { docs: [] }; }))
     .docs.forEach(d => { if (!map.has(d.id)) map.set(d.id, { ...d.data(), id: d.id, _s: i }); });
-  list = [...map.values()]; save("offers", list);
+  list = [...map.values()]; saveBig("offers", list);
 }
 // bina 0/O, 1/I wale akshar
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
@@ -120,7 +120,7 @@ function wire() {
         photo: file ? await photo(file) : $("oNoPhoto").checked ? "" : editing?.photo || "", shop: cfg.businessName, color: cfg.color,
         logo: cfg.logo || "", deleted: false, updated: Date.now() };
       await setDoc(doc(ctx.db(), "offers", id), data);
-      list = [{ ...data, id, _s: 0 }, ...list.filter(o => o.id !== id)]; save("offers", list);
+      list = [{ ...data, id, _s: 0 }, ...list.filter(o => o.id !== id)]; saveBig("offers", list);
       $("offerForm").classList.add("hide"); await show();
     } catch (x) { $("offerMsg").textContent = x.code === "permission-denied" ? "Not allowed. This offer type may be switched off, or the new rules are not published." : "Could not save: " + x.message; }
   };
@@ -132,7 +132,7 @@ function wire() {
     try {
       const { id, _s, ...data } = o;
       await setDoc(doc(ctx.src()[_s].db, "offers", id), { ...data, deleted: true, updated: Date.now() });
-      o.deleted = true; save("offers", list); await show();
+      o.deleted = true; saveBig("offers", list); await show();
     } catch (x) { alert("Could not delete: " + x.message); }
   };
   $("occasionSave").onclick = async () => {

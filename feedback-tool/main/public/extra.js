@@ -10,6 +10,9 @@ const $ = id => document.getElementById(id);
 let ctx;
 export const digits = m => { const d = String(m || "").replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : ""; };
 let stores = [], known = new Map(), soon = null, ready = null, syncing = null, syncError = "";
+// seen: "kitvi baar" ke liye har number ki visit ki tareekhein (browser mein)
+let seen = {}, queue = [], full = false, caughtUp = false, firstMeta = null;
+const keepSeen = () => save("seen", seen);
 const PAGE = 10;
 
 // kai projects ka ek hi customer: sab jodo (naya wala jeetega)
@@ -39,6 +42,7 @@ const inSoon = c => !c.deleted && (soon.days.has(c.bday) || soon.days.has(c.anni
 // ek customer badla: yaad rakhi sab jagah badlo
 function apply(c, i = 0) {
   known.set(c.mobile, merge(known.get(c.mobile), c));
+  seen[c.mobile] = known.get(c.mobile).times; keepSeen();
   const s = stores[i];
   if (s && (!s.more || c.last >= s.floor || s.items[c.mobile])) { s.items[c.mobile] = c; keep(i); }
   if (soon) { const m = merge(soon.map.get(c.mobile), c); if (inSoon(m)) soon.map.set(c.mobile, m); else soon.map.delete(c.mobile); keepSoon(); }
@@ -54,18 +58,23 @@ export async function customer(mobile) {
   const found = (await Promise.all(ctx.src().map(s => getDoc(doc(s.db, "customers", mobile)).catch(() => null))))
     .map(x => x?.data()).filter(Boolean).reduce(merge, null);
   known.set(mobile, found);
+  if (found) { seen[mobile] = found.times; keepSeen(); }
   return found;
 }
 // kitvi baar aaya
 export async function visit(mobile, time) {
-  await ready;
-  const c = await customer(digits(mobile));
-  return c ? (c.times || []).filter(t => t <= time + 1000).length : 0;
+  await ready; await syncing;
+  const m = digits(mobile);
+  const times = known.has(m) ? known.get(m)?.times : seen[m] || (await customer(m))?.times;
+  return (times || []).filter(t => t <= time + 1000).length;
 }
 
 /* ---------- shuru mein: browser ka data + Firebase se sirf badla hua ---------- */
 async function open() {
   const meta = doc(ctx.db(), "meta", "customers"), m = (await getDoc(meta)).data() || {};
+  firstMeta = m;
+  // browser ki ginti tabhi sahi maano jab customers ka data bhi browser mein ho (neeche "badle hue" se taaza hoti hai)
+  if (ctx.src().every((_, i) => cached("cu:" + i)?.items)) seen = { ...cached("seen"), ...seen };
   // ek baar: purane records mein naye khane (last, lname) bharo
   if (m.v !== 2) {
     const all = new Map();
@@ -90,33 +99,61 @@ async function open() {
       rows.forEach(c => apply(c, i));
       s.since = Math.max(s.since, ...rows.map(c => c.updated));
     }
-    Object.values(s.items).forEach(c => known.set(c.mobile, merge(known.get(c.mobile), c)));
+    Object.values(s.items).forEach(c => { known.set(c.mobile, merge(known.get(c.mobile), c)); seen[c.mobile] = known.get(c.mobile).times; });
     keep(i);
   }
+  keepSeen();
 }
 
-// naye feedback se customers: sirf shuru mein aur naya feedback aane par
-export function sync() {
-  return syncing ||= (ready || Promise.resolve()).then(run).then(() => syncError = "", x => { console.warn(x);
+// naye feedback se customers. shuru mein Firebase se chhoote hue; baad mein live aaye rows hi
+export function sync(rows) {
+  if (rows) queue.push(...rows); else full = true;
+  return syncing ||= (ready || Promise.resolve()).then(drain).then(() => syncError = "", x => { console.warn(x);
+    caughtUp = false; full = false; queue = [];
     syncError = x.code === "permission-denied" ? "Publish the new Firestore rules for this restaurant to use Customers and Surprise (see SETUP.md)." : "Customers could not be updated: " + x.message; })
     .finally(() => syncing = null);
 }
+async function drain() {
+  while (full || queue.length) {
+    if (full || !caughtUp) { full = false; queue = []; caughtUp = false; await run(); caughtUp = true; }
+    else await live(queue.splice(0));
+  }
+}
 const same = (a, b) => !!a && ["name", "dob", "anniversary", "deleted"].every(k => (a[k] || "") === (b[k] || "")) && (a.times || []).join() === (b.times || []).join();
+const meta = () => doc(ctx.db(), "meta", "customers");
+function visitOf(found, r) {
+  const mobile = digits(r.mobile), time = r.feedback_date?.toMillis();
+  if (mobile) found.set(mobile, merge(found.get(mobile), { mobile, name: r.customer_name, dob: r.dob, anniversary: r.anniversary, times: [time], last: time, updated: time }));
+}
 async function run() {
-  const meta = doc(ctx.db(), "meta", "customers");
-  const since = (await getDoc(meta)).data()?.since || 0;
+  const m = firstMeta || (await getDoc(meta())).data(); firstMeta = null;
+  const since = m?.since || 0;
   const found = new Map(); let newest = since;
   for (const s of ctx.src()) for (let after = null; ;) {
     const snap = await getDocs(query(collection(s.db, "feedback"), where("feedback_date", ">", Timestamp.fromMillis(since)), orderBy("feedback_date"), ...(after ? [startAfter(after)] : []), limit(200)));
     for (const d of snap.docs) {
-      const r = d.data(), mobile = digits(r.mobile), time = r.feedback_date?.toMillis();
+      const r = d.data(), time = r.feedback_date?.toMillis();
       if (!time) continue;
-      newest = Math.max(newest, time);
-      if (mobile) found.set(mobile, merge(found.get(mobile), { mobile, name: r.customer_name, dob: r.dob, anniversary: r.anniversary, times: [time], last: time, updated: time }));
+      newest = Math.max(newest, time); visitOf(found, r);
     }
     if (snap.docs.length < 200) break;
     after = snap.docs.at(-1);
   }
+  await record_(found, since, newest);
+}
+async function live(rows) {
+  const since = (await getDoc(meta())).data()?.since || 0;
+  const found = new Map(); let newest = since;
+  for (const r of rows) {
+    const time = r.feedback_date?.toMillis(), mobile = digits(r.mobile);
+    if (!time) continue;
+    if (time > since) { newest = Math.max(newest, time); visitOf(found, r); }
+    // doosre phone ne gin liya: purani ginti bhool jao, zarurat par dobara padhenge
+    else if (mobile && !known.get(mobile)?.times?.includes(time)) { known.delete(mobile); delete seen[mobile]; keepSeen(); }
+  }
+  await record_(found, since, newest);
+}
+async function record_(found, since, newest) {
   for (const [mobile, c] of found) {
     const old = await customer(mobile);
     const fresh = (c.times || []).some(t => !old?.times?.includes(t));
@@ -124,7 +161,7 @@ async function run() {
     const next = merge(old, { ...c, deleted: false });
     if (!same(old, next)) await write(next);
   }
-  if (newest > since) await setDoc(meta, { since: newest }, { merge: true });
+  if (newest > since) await setDoc(meta(), { since: newest }, { merge: true });
 }
 
 /* ---------- Customers tab: ek page par 10 ---------- */
@@ -391,11 +428,12 @@ function wireMarketing() {
 }
 
 /* ---------- Monthly report PDF ---------- */
-export async function report(month) {
+// beete mahine ka data ab badalta nahi: ek baar padh kar browser mein rakho
+async function reportData(month) {
+  const key = `rep:${month}:${ctx.src().map(s => s.db.app?.options.projectId ?? s.db.p).join()}:${!!ctx.sheet()?.tableQr}`;
+  const past = month < istDay(Date.now()).slice(0, 7), hit = past && cached(key);
+  if (hit) return hit;
   const stats = (await Promise.all(ctx.src().map(s => getDoc(doc(s.db, "stats", month))))).map(x => x.data() || {});
-  const total = k => stats.reduce((a, x) => a + (x[k] || 0), 0);
-  const reasons = {};
-  stats.forEach(x => Object.entries(x.reasons || {}).forEach(([k, v]) => { const r = reasons[k] ||= { pos: 0, neg: 0 }; r.pos += v.pos || 0; r.neg += v.neg || 0; }));
   const tables = {};
   if (ctx.sheet()?.tableQr) {
     const [y, m] = month.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
@@ -403,6 +441,15 @@ export async function report(month) {
       where("feedback_date", "<=", Timestamp.fromDate(istEnd(last))), orderBy("feedback_date", "desc"), limit(500)))).docs
       .forEach(d => { const t = d.data().table; if (t) tables[t] = (tables[t] || 0) + 1; });
   }
+  const out = { stats, tables };
+  if (past) save(key, out);
+  return out;
+}
+export async function report(month) {
+  const { stats, tables } = await reportData(month);
+  const total = k => stats.reduce((a, x) => a + (x[k] || 0), 0);
+  const reasons = {};
+  stats.forEach(x => Object.entries(x.reasons || {}).forEach(([k, v]) => { const r = reasons[k] ||= { pos: 0, neg: 0 }; r.pos += v.pos || 0; r.neg += v.neg || 0; }));
   const n = total("total"), avg = n ? ([1,2,3,4,5].reduce((a, s) => a + s * total("s" + s), 0) / n).toFixed(1) : "–";
   const top = key => Object.entries(reasons).sort((a, b) => b[1][key] - a[1][key]).find(x => x[1][key] > 0);
   const c = Object.assign(document.createElement("canvas"), { width: 1240, height: 1754 }), x = c.getContext("2d");
@@ -436,6 +483,7 @@ const load = (src, ready) => ready() ? Promise.resolve() : new Promise((ok, no) 
 
 export function init(context) {
   ctx = context; known = new Map(); stores = []; soon = null; syncError = "";
+  seen = {}; queue = []; full = false; caughtUp = false; firstMeta = null;
   wireCustomers(); wireSurprise(); wireMarketing();
   mPage = 0; mRange = null; filteredStores.clear();
   ready = open().catch(x => { console.warn(x); syncError = x.code === "permission-denied"

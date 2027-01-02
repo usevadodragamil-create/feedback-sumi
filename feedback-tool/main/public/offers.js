@@ -65,6 +65,14 @@ async function offerUrl(config, code) {
   url.search = new URLSearchParams({ p: config.projectId, k: config.apiKey, c: code });
   return url.href;
 }
+/* ---------- Special / Custom offer ka WhatsApp message ---------- */
+const MESSAGE = "Dear {name},\nGreetings from {restaurant}!\n{offer}\nValid Till: {valid date}\nFor more details, click the link below:\n{offer link}";
+export function message(offer, name, restaurant, url) {
+  const till = offer.expiry ? new Date(offer.expiry + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
+  const values = { name: name || "Guest", restaurant, offer: offer.title, "valid date": till, "offer link": url };
+  const text = offer.msg || MESSAGE, out = text.replace(/\{(name|restaurant|offer|valid date|offer link)\}/g, (_, k) => values[k]);
+  return text.includes("{offer link}") ? out : out + "\n" + url; // link kabhi na chhute
+}
 /* ---------- Offers tab ---------- */
 export async function show() {
   await ready;
@@ -83,13 +91,14 @@ function form(o) {
   editing = o || null;
   $("offerForm").reset(); $("offerForm").classList.remove("hide"); $("offerMsg").textContent = "";
   $("oType").innerHTML = types.map(t => `<option value="${t}">${TYPES[t]}</option>`).join("");
+  $("oMsg").value = o?.msg || MESSAGE;
   if (!o) return showFields();
   $("oType").value = o.type; $("oTitle").value = o.title; $("oDetails").value = o.details; $("oTerms").value = o.terms; $("oExpiry").value = o.expiry; $("oBefore").value = o.before ?? 7; $("oAfter").value = o.after ?? 0;
   showFields();
 }
 function showFields() {
   const days = occasion($("oType").value);
-  $("daysBox").classList.toggle("hide", !days); $("expiryBox").classList.toggle("hide", days);
+  $("daysBox").classList.toggle("hide", !days); $("msgBox").classList.toggle("hide", days); // birthday ka message Settings mein $("expiryBox").classList.toggle("hide", days);
   $("oExpiry").required = !days;
 }
 const days = (id, fallback) => { const n = parseInt($(id).value, 10); return Number.isNaN(n) ? fallback : Math.min(30, Math.max(0, n)); };
@@ -116,6 +125,7 @@ function wire() {
       const data = { type: $("oType").value, title: $("oTitle").value.trim(), details: $("oDetails").value.trim(), terms: $("oTerms").value.trim(),
         // purane bheje hue link ki tareekh na bigde
         expiry: occasion($("oType").value) ? editing?.expiry || "" : $("oExpiry").value,
+        msg: occasion($("oType").value) ? "" : $("oMsg").value.trim(),
         before: days("oBefore", 7), after: days("oAfter", 0),
         photo: file ? await photo(file) : $("oNoPhoto").checked ? "" : editing?.photo || "", shop: cfg.businessName, color: cfg.color,
         logo: cfg.logo || "", deleted: false, updated: Date.now() };

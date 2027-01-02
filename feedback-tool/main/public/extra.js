@@ -421,7 +421,7 @@ function wireMarketing() {
       const who = await customer(c.mobile) || c, out = await offers.link(offer, who, offer.id);
       const next = await write({ ...who, codes: { ...who.codes, [out.key]: out.code }, mkt: { ...who.mkt, [offer.id]: Date.now() } });
       mRows = mRows.map(x => x.mobile === c.mobile ? merge(x, next) : x);
-      send(win, waLink(c.mobile, `Hi ${c.name || "there"}, ${cfg.businessName} has a special offer for you: ${offer.title}\n${out.url}`));
+      send(win, waLink(c.mobile, offers.message(offer, c.name, cfg.businessName, out.url)));
       drawMarketing();
     } catch (x) { win?.close(); $("mktMsg").textContent = "Could not send: " + x.message; }
   };

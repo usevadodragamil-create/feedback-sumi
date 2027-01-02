@@ -70,6 +70,8 @@
       <p class="muted">Start a line with - to make a list. Put **two stars** around words to make them bold.</p>
       <label for="oPhoto">Photo (optional)</label><input id="oPhoto" type="file" accept="image/*">
       <label class="check"><input id="oNoPhoto" type="checkbox">Remove photo</label>
+      <div id="msgBox"><label for="oMsg">WhatsApp message</label><textarea id="oMsg" rows="9" maxlength="700"></textarea>
+        <p class="muted">{name}, {restaurant}, {offer}, {valid date} and {offer link} are filled in when you send.</p></div>
       <div id="expiryBox"><label for="oExpiry">Valid till</label><input id="oExpiry" type="date" required></div>
       <div id="daysBox" class="hide"><label for="oBefore">Valid from how many days before the date (0 to 30)</label><input id="oBefore" type="number" min="0" max="30" value="7">
         <label for="oAfter">Valid until how many days after the date (0 to 30)</label><input id="oAfter" type="number" min="0" max="30" value="0"></div>

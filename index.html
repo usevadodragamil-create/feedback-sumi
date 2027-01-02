@@ -44,6 +44,12 @@ h1 span{color:var(--teal)}
 .card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:25px;box-shadow:0 10px 30px #071d4207}
 .card-icon{width:44px;height:44px;border-radius:14px;background:#e5fff7;color:#078d70;display:grid;place-items:center;margin-bottom:17px}
 .card-icon svg{width:22px;height:22px}
+.card-img{display:block;width:100%;height:auto;border-radius:14px;margin-bottom:17px}
+.benefit{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:28px;padding:32px}
+.benefit .card-img{margin:0}
+.benefit h2{font-size:clamp(26px,3vw,36px);line-height:1.15;letter-spacing:-.04em;color:var(--navy);margin:0 0 12px}
+.benefit p{color:var(--muted);line-height:1.7;margin:0}
+@media(max-width:800px){.benefit{grid-template-columns:1fr;padding:20px}}
 .card h3{margin:0 0 8px;color:var(--navy);font-size:17px}
 .card p{margin:0;color:var(--muted);font-size:14px;line-height:1.65}
 .demo{padding:60px 0 78px}
@@ -84,7 +90,7 @@ footer{background:#f0fbf8;border-top:1px solid #e2f2ed}
 }
 </style>
 <link rel="stylesheet" href="feedback-tool/main/public/brand.css">
-<style>.top .login-btn{display:inline-flex;align-items:center;background:var(--navy);color:#fff;padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}.demo-panel .video-box iframe{width:100%;height:100%;border:0}</style>
+<style>.top .login-btn{display:inline-flex;align-items:center;background:var(--navy);color:#fff;padding:11px 18px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}.demo-panel .video-box iframe,.demo-panel .video-box video{width:100%;height:100%;border:0}</style>
 </head>
 <body>
 <div class="splash" aria-hidden="true"><img class="splash-r" src="feedback-tool/main/public/brand/logo.png" alt=""><img class="splash-w" src="feedback-tool/main/public/brand/wordmark.png" alt=""><p>Restaurant feedback, made smarter</p></div>
@@ -104,29 +110,36 @@ footer{background:#f0fbf8;border-top:1px solid #e2f2ed}
   <section class="features" id="how">
     <div class="section-head"><h2>How it works</h2><p>Three simple steps from the table to your dashboard.</p></div>
     <div class="cards">
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 20h-3M20 14v3"/></svg></div><h3>1. Scan</h3><p>The guest scans the QR code on the table with their phone camera. No app to install.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg></div><h3>2. Rate</h3><p>They choose stars, pick a reason and write a few words in under a minute.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16"/><path d="m7 15 4-4 3 2 5-6"/></svg></div><h3>3. Improve</h3><p>You see it on your dashboard at once and fix what needs fixing.</p></article>
+      <article class="card"><img class="card-img" src="features/step-scan.svg" alt="Guest scanning the table QR stand with a phone camera" width="480" height="300" loading="lazy"><h3>1. Scan</h3><p>The guest scans the QR code on the table with their phone camera. No app to install.</p></article>
+      <article class="card"><img class="card-img" src="features/step-rate.svg" alt="Guest choosing stars and a reason on the phone" width="480" height="300" loading="lazy"><h3>2. Rate</h3><p>They choose stars, pick a reason and write a few words in under a minute.</p></article>
+      <article class="card"><img class="card-img" src="features/step-improve.svg" alt="Feedback appearing on the restaurant dashboard" width="480" height="300" loading="lazy"><h3>3. Improve</h3><p>You see it on your dashboard at once and fix what needs fixing.</p></article>
+    </div>
+  </section>
+  <section class="features" id="google">
+    <div class="benefit">
+      <img class="card-img" src="features/google-rank.svg" alt="Example restaurant rating on Google" width="480" height="300" loading="lazy">
+      <div><h2>Get more guests to review you on Google.</h2>
+      <p>RestoFeed gives guests an easy way from your table to your Google review page. More reviews and better ratings can help your restaurant rank higher in local search.</p></div>
     </div>
   </section>
   <section class="features" id="features">
-    <div class="section-head"><h2>Everything inside RestoFeed</h2><p>One place for feedback, guests and follow-up.</p></div>
+    <div class="section-head"><h2>Everything inside RestoFeed</h2><p>One place for feedback, guests and follow-up. Pictures use sample data.</p></div>
     <div class="cards">
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></div><h3>Instant complaint alert</h3><p>A low rating shows an alert on the dashboard, with Call and WhatsApp buttons.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5m0 14h16"/><path d="m7 15 4-4 3 2 5-6"/></svg></div><h3>Weekly and monthly dashboard</h3><p>Average rating, reasons for rating and daily feedback at a glance.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6m2 9a5 5 0 0 1 3 6"/></svg></div><h3>Customer list</h3><p>Names, numbers, birthdays and anniversaries collected from feedback.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7C9 2 5 6 12 7c7-1 3-5 0 0"/></svg></div><h3>Birthday and anniversary wishes</h3><p>See who is coming up in the next 7 days and send your offer on WhatsApp.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 20h-3M20 14v3"/></svg></div><h3>QR stand designs</h3><p>Ready 10 x 15 cm designs with your restaurant name, to download and print.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 5v14"/></svg></div><h3>Table-wise QR</h3><p>Know which table a complaint came from.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h6M9 16h6"/></svg></div><h3>Monthly PDF report</h3><p>The biggest complaint and the best thing of the month, in one click.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></div><h3>Google review link</h3><p>Guests can post their words as a Google review.</p></article>
-      <article class="card"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M10 5v14"/></svg></div><h3>Sheet and CSV records</h3><p>Keep a copy in Google Sheets or download a CSV file.</p></article>
+      <article class="card"><img class="card-img" src="features/alert.svg" alt="Low rating alert with Call and WhatsApp buttons" width="480" height="300" loading="lazy"><h3>Instant complaint alert</h3><p>A low rating shows an alert on the dashboard, with Call and WhatsApp buttons.</p></article>
+      <article class="card"><img class="card-img" src="features/dashboard.svg" alt="Weekly and monthly rating dashboard" width="480" height="300" loading="lazy"><h3>Weekly and monthly dashboard</h3><p>Average rating, reasons for rating and daily feedback at a glance.</p></article>
+      <article class="card"><img class="card-img" src="features/customers.svg" alt="Customer list with birthdays and anniversaries" width="480" height="300" loading="lazy"><h3>Customer list</h3><p>Names, numbers, birthdays and anniversaries collected from feedback.</p></article>
+      <article class="card"><img class="card-img" src="features/wishes.svg" alt="Upcoming birthdays and a WhatsApp wish" width="480" height="300" loading="lazy"><h3>Birthday and anniversary wishes</h3><p>See who is coming up in the next 7 days and send your offer on WhatsApp.</p></article>
+      <article class="card"><img class="card-img" src="features/stands.svg" alt="QR stand designs for tables" width="480" height="300" loading="lazy"><h3>QR stand designs</h3><p>Ready 10 x 15 cm designs with your restaurant name, to download and print.</p></article>
+      <article class="card"><img class="card-img" src="features/tables.svg" alt="Table wise QR shows where a complaint came from" width="480" height="300" loading="lazy"><h3>Table-wise QR</h3><p>Know which table a complaint came from.</p></article>
+      <article class="card"><img class="card-img" src="features/report.svg" alt="Monthly PDF report" width="480" height="300" loading="lazy"><h3>Monthly PDF report</h3><p>The biggest complaint and the best thing of the month, in one click.</p></article>
+      <article class="card"><img class="card-img" src="features/google.svg" alt="Guest posting a Google review" width="480" height="300" loading="lazy"><h3>Google review link</h3><p>Guests can post their words as a Google review.</p></article>
+      <article class="card"><img class="card-img" src="features/records.svg" alt="Records in Google Sheets or CSV" width="480" height="300" loading="lazy"><h3>Sheet and CSV records</h3><p>Keep a copy in Google Sheets or download a CSV file.</p></article>
     </div>
   </section>
   <section class="demo" id="demo">
     <div class="demo-panel">
       <div class="demo-copy"><h2>See how RestoFeed works.</h2><p>Take a closer look at how it fits into your restaurant's day.</p><a class="primary" id="demoMail" href="#">Request a demo</a></div>
-      <div class="video-box" id="video"><span class="video-note">Product demo · Coming soon</span></div>
+      <div class="video-box" id="video"><video src="demo.mp4" poster="demo-poster.jpg" controls playsinline preload="none" aria-label="RestoFeed product demo"></video></div>
     </div>
   </section>
 </main>

@@ -608,15 +608,40 @@ function fillTables() {
   $("tableBox").classList.toggle("hide", !n);
   $("tableSel").innerHTML = `<option value="">Common QR (no table)</option>` + [...Array(n)].map((_, i) => `<option value="${i + 1}">Table ${i + 1}</option>`).join("");
   if (now <= n) $("tableSel").value = now || "";
+  // admin ke diye stand designs: "Print all tables" inhi mein chhapta hai
+  const mine = STANDS.filter(s => sheet?.stands?.includes(s.id)), was = $("tableDesign").value;
+  $("tableDesign").innerHTML = mine.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("") + `<option value="">Simple QR</option>`;
+  if (mine.some(s => s.id === was) || (was === "" && $("tableDesign").dataset.picked)) $("tableDesign").value = was;
+  $("tableDesign").closest("label").classList.toggle("hide", !mine.length);
 }
 function drawQr() {
   fillTables(); paintQr();
 }
 $("tableSel").onchange = () => paintQr();
-$("printTables").onclick = () => {
-  const w = window.open(""); if (!w) return alert("Allow pop-ups to print.");
-  const pages = [...Array(cfg.tables || 0)].map((_, i) => `<div style="page-break-after:always;text-align:center;font-family:sans-serif"><h1>${esc(cfg.businessName)}</h1><h2>Table ${i + 1}</h2><img src="${bigQr(i + 1)}" style="width:80mm"><p>Scan to share your feedback</p><small>Powered by <b style="color:#021E42">Resto</b><b style="color:#02B282">Feed</b></small></div>`).join("");
-  w.document.write(`<body>${pages}</body>`); w.document.close(); setTimeout(() => w.print(), 400);
+$("tableDesign").onchange = e => { e.target.dataset.picked = 1; };
+$("printTables").onclick = async e => {
+  const w = window.open(""); if (!w) return alert("Allow pop-ups to print."); // click ke turant baad hi khul sakta hai
+  const id = $("tableDesign").value, total = cfg.tables || 0, btn = e.currentTarget, label = btn.textContent;
+  if (!id) {
+    const pages = [...Array(total)].map((_, i) => `<div style="page-break-after:always;text-align:center;font-family:sans-serif"><h1>${esc(cfg.businessName)}</h1><h2>Table ${i + 1}</h2><img src="${bigQr(i + 1)}" style="width:80mm"><p>Scan to share your feedback</p><small>Powered by <b style="color:#021E42">Resto</b><b style="color:#02B282">Feed</b></small></div>`).join("");
+    w.document.write(`<body>${pages}</body>`); w.document.close(); setTimeout(() => w.print(), 400);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const pages = [];
+    for (let t = 1; t <= total; t++) { // ek-ek karke, taaki phone atke nahi
+      if (w.closed) return;
+      btn.textContent = w.document.body.textContent = `Making table ${t} of ${total}...`;
+      pages.push(await png(id, { name: cfg.businessName, logo: cfg.logo, qr: bigQr(t), table: t }));
+    }
+    w.document.open();
+    w.document.write(`<style>@page{size:100mm 150mm;margin:0}body{margin:0}img{width:100mm;height:150mm;display:block;break-after:page}img:last-child{break-after:auto}</style>${pages.map(p => `<img src="${p}">`).join("")}`);
+    w.document.close();
+    await Promise.all([...w.document.images].map(i => i.decode().catch(() => {})));
+    w.print();
+  } catch (x) { w.close(); alert("Could not make the design: " + (x.message || "please try again.")); }
+  finally { btn.disabled = false; btn.textContent = label; }
 };
 function paintQr() {
   $("qrNote").textContent = isOpen(license) ? "Customers scan this code to share feedback." : "The form is closed right now, so scanning this code will not accept feedback.";
